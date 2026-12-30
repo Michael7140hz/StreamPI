@@ -1,0 +1,58 @@
+# Changelog
+
+## 0.4.2 (2026-12-30)
+
+- First version with its own repository: setup guide, troubleshooting, maintainer guide, SBOM and tests.
+- Fixed: on a landscape screen, the Plexamp song title sat too high and the progress bar ran off the edge.
+- Added the licence texts of the bundled Bluetooth parts to the package.
+- The settings page can fetch new versions from the GitHub repository (new installs; see the README).
+
+## 0.4.1 (2026-12-30)
+
+- Fixed: the Plexamp screen could leave out the linking code. It now shows the code large, with the QR code,
+  and shows everything Caldera printed when it does not recognise a code.
+
+## 0.4.0 (2026-12-30)
+
+- Updates can run after every start, for a Pi that is switched off between uses. Choose every start,
+  every night, both (the default) or never.
+- A security check follows each update run; the updates page shows the result.
+- Shutting down waits for an update that is being installed, and an update broken off by a power
+  cut is finished at the next run.
+
+## 0.3.1 (2026-12-30)
+
+- Fixed: the volume could jump to maximum when the player restarted, for example after changing the
+  rotation. StreamPI now keeps the volume itself, sets it before the player opens and holds it there.
+- The sound system is no longer restarted with the player, only when its settings change.
+- Chrome is closed properly before a restart, so sites can save their own settings.
+
+## 0.3.0 (2026-12-30)
+
+- Fixed: Plexamp never started ("localhost refused to connect"); its security settings stopped it.
+- Plexamp now has its own screen: linking code, "ready", then the song with controls. Plexamp on
+  another device at home can send music to it.
+- Added SoundCloud and iHeartRadio.
+- The Plex choices can be removed in the web panel.
+
+## 0.2.0 (2026-12-30)
+
+- Added Spotify and Deezer.
+- Added Plexamp, through Caldera Music (installed on request; see the README).
+- Qobuz: the page is shrunk until it is 1024 pixels wide, which it asks for.
+- Plex is now called Plex Web.
+
+## 0.1.1 (2026-12-30)
+
+- Fixed: some HDMI panels shimmered because 0.1.0 turned HDMI sound back on. Choosing a DAC now turns HDMI sound off; "none" turns it on again.
+
+## 0.1.0 (2026-12-30)
+
+First package, built from the Amazon Music trial.
+
+- Choose the service that opens on boot: Amazon Music, Qobuz, Tidal, Plex, YouTube Music or Apple Music.
+- Cockpit pages for player, sound, Bluetooth, screen, updates and system.
+- Knob and media keys: press to play/pause (or mute), next, previous; volume bar and volume limit.
+- Fixed: the player reopening every few seconds after a restart.
+- Fixed: the mouse pointer on screen at boot.
+- Fixed: choosing a DAC turned off HDMI sound instead of the headphone jack.

@@ -1,0 +1,113 @@
+#!/bin/sh
+# Started by labwc (streampi.service). Sets up the screen and sound, then keeps the chosen
+# service's web player open in Chrome. Settings: /run/streampi/session.env, which
+# streampi-helper writes at every start from /etc/streampi/streampi.conf.
+set -u
+umask 077
+log() { echo "streampi: $*" >&2; }
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+# shellcheck source=/dev/null
+. /run/streampi/session.env
+
+# Only one copy may run: two would fight over the browser profile and restart it for ever.
+exec 9> "$XDG_RUNTIME_DIR/streampi.lock"
+flock -w 10 9 || { log "another copy is still running; giving up"; exit 1; }
+alive() { wlr-randr >/dev/null 2>&1; }      # false once this session's compositor is gone
+
+screen() {
+    out=$(wlr-randr | awk '/^[^ \t]/ {print $1; exit}')
+    [ -n "$out" ] || return 0
+    if [ -n "$MODE" ]; then wlr-randr --output "$out" --mode "$MODE" || log "could not set mode $MODE"; fi
+    wlr-randr --output "$out" --transform "$TRANSFORM" || log "could not rotate $out"
+}
+screen
+# a panel that is unplugged and plugged back in returns unrotated: set it up again
+(
+    exec 9>&-
+    while sleep 5 && now=$(wlr-randr 2>/dev/null); do
+        t=$(echo "$now" | awk '/Transform:/ {print $2; exit}')
+        [ -z "$t" ] || [ "$t" = "$TRANSFORM" ] || screen
+    done
+) &
+
+# sound: restart it only when its settings changed. A restarted output can come back at full volume.
+changed=0
+keep() {     # keep FILE: write stdin to FILE if it differs
+    mkdir -p "$(dirname "$1")"
+    cat > "$1.new"
+    if cmp -s "$1.new" "$1"; then rm -f "$1.new"; else mv -f "$1.new" "$1"; changed=1; fi
+}
+keep "$HOME/.config/pipewire/pipewire.conf.d/51-streampi.conf" <<'CONF'
+context.properties = { default.clock.allowed-rates = [ 44100 48000 88200 96000 176400 192000 ] }
+CONF
+# prefer a DAC (HAT or USB) over HDMI and the headphone jack; start new outputs at 25%
+idx=$(awk -F'[][]' '/^ *[0-9]+ \[/ && $2 !~ /hdmi|HDMI|Headphones|bcm2835/ {gsub(/ /, "", $1); print $1; exit}' /proc/asound/cards 2>/dev/null)
+dac=
+[ -z "$idx" ] || dac="monitor.alsa.rules = [ { matches = [ { node.name = \"~alsa_output.*\", alsa.card = \"$idx\" } ]
+  actions = { update-props = { priority.driver = 3000, priority.session = 3000 } } } ]"
+keep "$HOME/.config/wireplumber/wireplumber.conf.d/51-streampi.conf" <<CONF
+wireplumber.settings = { device.routes.default-sink-volume = 0.015625 }
+monitor.bluez.properties = { bluez5.roles = [ a2dp_sink a2dp_source ] }
+$dac
+CONF
+if [ $changed = 1 ]; then act=restart; else act=start; fi
+systemctl --user $act pipewire.service wireplumber.service || log "PipeWire did not $act"
+# nothing may play before the volume is right; after that, keep it right
+i=0
+while [ $i -lt 30 ] && ! /opt/streampi/bin/streampi-key hold; do i=$((i + 1)); sleep 0.5; done
+(
+    exec 9>&-
+    n=0
+    while alive; do
+        /opt/streampi/bin/streampi-key hold
+        n=$((n + 1)); if [ $n -lt 40 ]; then sleep 0.5; else sleep 2; fi
+    done
+) &
+
+if command -v squeekboard >/dev/null; then
+    gsettings set org.gnome.desktop.a11y.applications screen-keyboard-enabled true || true
+    squeekboard 9>&- &
+fi
+if command -v wob >/dev/null; then
+    bar=$XDG_RUNTIME_DIR/streampi-bar
+    rm -f "$bar"; mkfifo "$bar"
+    wob 9>&- <> "$bar" &
+fi
+
+prof=$HOME/apps/$APP
+if [ ! -e "$prof/Default/Preferences" ]; then
+    # plain window frame (which labwc hides) instead of Chrome's own title bar
+    mkdir -p "$prof/Default"
+    echo '{"browser":{"custom_chrome_frame":false}}' > "$prof/Default/Preferences"
+fi
+rm -f "$prof"/Singleton*        # left behind if the Pi lost power
+# some players refuse narrow screens: shrink the page until it is wide enough for them
+if [ "${MINWIDTH:-0}" -gt 0 ]; then
+    size=$(wlr-randr | awk '/current/ {split($1, a, "x"); print a[1], a[2]; exit}')
+    case $TRANSFORM in 90 | 270) wide=${size#* } ;; *) wide=${size% *} ;; esac
+    [ -z "$wide" ] || ZOOM=$(awk -v w="$wide" -v m="$MINWIDTH" -v z="$ZOOM" 'BEGIN {f = int(w * 1000 / (m + 8)) / 1000; print (f < z) ? f : z}')
+fi
+host=$(echo "$URL" | cut -d/ -f3 | cut -d: -f1)
+i=0
+while [ $i -lt 30 ] && ! getent hosts "$host" >/dev/null; do i=$((i + 1)); sleep 2; done
+
+if [ "$APP" = plexamp ]; then     # its screen: linking code, "ready", then what is playing
+    /opt/streampi/bin/streampi-plexscreen 9>&- &
+    i=0
+    while [ $i -lt 20 ] && ! curl -s -o /dev/null -m 2 "$URL"; do i=$((i + 1)); sleep 0.5; done
+fi
+
+quick=0
+while alive; do
+    t0=$(date +%s)
+    # Chrome's sandbox stays on: never add --no-sandbox here
+    "${CHROME:-/usr/bin/google-chrome-stable}" --user-data-dir="$prof" --app="$URL" \
+        --ozone-platform=wayland --enable-wayland-ime --wayland-text-input-version=3 \
+        --force-device-scale-factor="$ZOOM" --touch-events=enabled \
+        --password-store=basic --no-first-run --no-default-browser-check \
+        --hide-crash-restore-bubble --noerrdialogs --disable-pinch 9>&-
+    alive || break
+    if [ $(($(date +%s) - t0)) -lt 15 ]; then quick=$((quick + 1)); else quick=0; fi
+    log "the player closed; opening it again"
+    if [ $quick -ge 5 ]; then log "it keeps closing at once; waiting a minute"; sleep 60; else sleep 2; fi
+done

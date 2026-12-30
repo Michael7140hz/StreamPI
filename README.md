@@ -1,2 +1,189 @@
-# StreamPI
-Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services
+# StreamPI 0.4.2
+
+Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
+Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
+output, rotation and updates, is set from a web page on your phone or computer.
+
+It is the streaming counterpart of [FunePI](https://github.com/Michael7140hz/FunePI), which plays local files.
+
+**Early version.** Read [what has been tested](#tested-hardware) first. StreamPI is not made or
+supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spotify or Tidal.
+
+![The settings page: choosing the service that opens on boot](docs/images/panel-player.png)
+
+*Screenshots use sample data.*
+
+<details>
+<summary>More of the settings page</summary>
+
+![Sound: volume, output, volume limit, knob and DAC](docs/images/panel-sound.png)
+![Bluetooth: pairing and connecting](docs/images/panel-bluetooth.png)
+![Screen: rotation, size and resolution](docs/images/panel-screen.png)
+![Updates and the security check](docs/images/panel-updates.png)
+![System: temperature, memory, storage and power](docs/images/panel-system.png)
+
+</details>
+
+## What it does
+
+- Opens one of 11 services at start: Amazon Music (default), Qobuz, Tidal, Deezer, Spotify,
+  SoundCloud, iHeartRadio, YouTube Music, Apple Music, Plexamp or Plex Web.
+- Works with a USB media knob: turn for volume, press to play or pause.
+- Keeps the volume under a limit you choose.
+- Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth.
+- Installs updates and runs a security check at every start, every night, or both.
+
+## Install
+
+You need a Raspberry Pi 4 or 5, a microSD card of 8 GB or more, and a computer with a card reader.
+
+**New to this? Follow the [step-by-step setup guide](docs/setup-guide.md)**, from formatting the SD
+card to the first song. In short:
+
+1. With [Raspberry Pi Imager](https://www.raspberrypi.com/software/), write **Raspberry Pi OS Lite
+   (64-bit)** to the card. Set a hostname, a user with a strong password, your Wi-Fi, and turn on SSH.
+2. Start the Pi, connect with SSH and run:
+
+   ```sh
+   curl -fLO https://github.com/Michael7140hz/StreamPI/raw/main/release/streampi-prebuilt.tar.gz
+   curl -fLO https://github.com/Michael7140hz/StreamPI/raw/main/release/streampi-prebuilt.tar.gz.sha256
+   sha256sum -c streampi-prebuilt.tar.gz.sha256
+   tar xzf streampi-prebuilt.tar.gz
+   sudo bash streampi/install.sh --dac boss --rotate 270
+   sudo reboot
+   ```
+
+3. Sign in to your music service on the touchscreen.
+4. Open `https://YOUR-PI-NAME.local:9090` on another device for the settings.
+
+| Option | Values | If left out |
+| --- | --- | --- |
+| `--dac` | `boss`, `katana`, `none` | no DAC HAT |
+| `--rotate` | `0`, `90`, `180`, `270` | landscape |
+| `--app` | `amazon`, `qobuz`, `tidal`, `deezer`, `spotify`, `soundcloud`, `iheart`, `youtube`, `apple`, `plex` | `amazon` |
+| `--zoom` | `0.5` to `2.5` | `1.0` |
+| `--site` | such as `amazon.co.uk` | `amazon.com` |
+
+All of these can be changed later on the settings page.
+
+## Hardware
+
+| Part | Needed | Notes |
+| --- | --- | --- |
+| Board | Raspberry Pi 4 or 5, 64-bit | 2 GB of memory should do; Amazon Music used about 770 MB in total |
+| Card | microSD, 8 GB or more | 16 GB or more and A1/A2 rated recommended |
+| Power | A good USB-C supply | 5 V 3 A for a Pi 4, 5 V 5 A for a Pi 5 |
+| Screen | HDMI or DSI touchscreen | 1024×600 is what it was designed on |
+| Cables | Micro-HDMI to HDMI, and USB for touch | use the HDMI port nearest the power socket |
+| Sound | Allo Boss, Allo Katana, a USB DAC, HDMI or the headphone jack | the Pi 5 has no headphone jack |
+| Knob | USB, sending normal media keys | optional |
+| Network | Ethernet or Wi-Fi | needed for everything |
+
+### Tested hardware
+
+StreamPI has been tested on **one** setup:
+
+- Raspberry Pi 4 Model B with **8 GB** of memory
+- **Allo Boss** DAC HAT
+- Generic **7-inch HDMI touchscreen, 1024×600**, in portrait and landscape
+- Generic USB **media control knob**
+
+| Tried on that Pi | Not confirmed on real hardware yet |
+| --- | --- |
+| Amazon Music: signing in and playing | Playing music from the other services |
+| Tidal, YouTube Music and Apple Music: page opens | Deezer, Spotify, SoundCloud and iHeartRadio |
+| Volume with the knob | Pressing the knob to pause; Bluetooth |
+| Rotation, page size and the settings page | Raspberry Pi 5, Allo Katana, USB DACs, DSI screens |
+| Plexamp: starts and asks for its linking code | Plexamp: linking and playing |
+
+Playing Amazon Music used about 7% of the Pi 4's processor at 36 °C. Reports about other hardware are welcome.
+
+## Sound quality
+
+It depends on what each service sends to a web browser on Linux.
+
+| Service | In StreamPI |
+| --- | --- |
+| Amazon Music | Standard quality. Measured at about 190 kbps, even with HD selected on a plan that includes it |
+| Qobuz | Lossless. Needs a page 1024 pixels wide, so it is shown smaller, and very small in portrait |
+| Tidal | Lossless in Chrome, according to Tidal |
+| Deezer | Lossless with a paid plan; choose High Fidelity in its audio settings |
+| Spotify | 256 kbps with Premium, 128 kbps free |
+| SoundCloud | Up to 256 kbps with Go+ |
+| YouTube Music | Up to 256 kbps with Premium |
+| Apple Music | Not lossless in a browser |
+| iHeartRadio | Depends on the station |
+| Plexamp, Plex Web | Your own files |
+
+Chrome usually sends everything to the DAC at one rate, often 48 kHz, so don't expect bit-perfect output.
+
+## Plexamp
+
+![Linking, ready and now playing, in portrait and landscape](docs/images/plexamp-screens.png)
+
+The Pi becomes a player that Plexamp on your phone or computer can send music to. Choose Plexamp on
+the settings page to install it, link your Plex account with the code on the screen, then pick
+**StreamPI** in Plexamp's player list.
+
+The music is played by [Caldera Music](https://caldera.homes/music/headless/), from Plexamp's author.
+Plexamp headless itself stopped being developed in June 2026. You need a Plex server at home on
+port 32400, and possibly a Plex Pass.
+
+- Caldera is closed-source and not part of this repository. It is downloaded from its maker, who
+  publishes no checksums, so HTTPS is the only check.
+- It runs only while Plexamp is open, and can't change itself or read your other sign-ins.
+- While Plexamp is open, anyone on your home network can send music to the Pi.
+- To remove it: settings page > player > plex choices > removed.
+
+## Updating
+
+- **Chrome and Raspberry Pi OS** update by themselves. If you switch the Pi off between uses, keep
+  "at every start" selected under updates.
+- **StreamPI:** settings page > updates > get the latest version, or run a newer package's
+  `install.sh`. Settings and sign-ins are kept. A Pi first installed with 0.4.1 or older needs this
+  line in `/etc/streampi/update.conf`:
+
+  ```
+  URL=https://github.com/Michael7140hz/StreamPI/raw/main/release/streampi-prebuilt.tar.gz
+  ```
+
+**Shut down from the settings page** (system > shut down) instead of pulling the plug. Losing power
+during an update can damage the installation.
+
+To remove StreamPI, run `sudo /opt/streampi/uninstall.sh`. Add `--purge` to delete its settings and sign-ins too.
+
+## Security
+
+- The player runs under a locked account, with Chrome's own sandbox on. It opens only the chosen
+  service and its sign-in pages.
+- The firewall keeps the player away from your other devices, except Plex servers, and lets only
+  your home network open the settings page. **Never forward port 9090 to the internet.**
+- Sign-ins are stored unencrypted on the SD card. Sign out before giving the card away.
+- The settings page can control the whole Pi, so use a strong password.
+- Bluetooth is off by default, because some flaws in it have no fix yet.
+- The `.sha256` file catches damaged downloads. It can't prove who made them.
+
+Known open flaws and every component are listed in the [SBOM](docs/SBOM.md).
+
+## Help and documents
+
+| | |
+| --- | --- |
+| [Setup guide](docs/setup-guide.md) | From an empty SD card to the first song |
+| [Troubleshooting](docs/troubleshooting.md) | Common problems and fixes |
+| [Changelog](CHANGELOG.md) | What changed in each version |
+| [Maintainer guide](docs/MAINTAINERS.md) | How it works, building, testing and releasing |
+| [SBOM](docs/SBOM.md) | Components, licences and known flaws ([SPDX file](docs/sbom.spdx.json)) |
+
+| Folder | Holds |
+| --- | --- |
+| `release/` | The prebuilt package and its checksum |
+| `src/streampi/` | Everything in the package |
+| `tools/` | Scripts to build the package, check it and write the SBOM |
+| `tests/` | Tests that run without a Pi |
+
+## Licence
+
+StreamPI is [GPL-3.0-or-later](LICENSE). The settings page's look, the firewall idea and the
+Bluetooth programs come from FunePI. Bundled parts keep their own licences; see the SBOM. Service
+names are trademarks of their owners.

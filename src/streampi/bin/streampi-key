@@ -1,0 +1,73 @@
+#!/bin/sh
+# streampi-key up|down|press|mute|playpause|pause|next|previous|set N|get|hold
+#
+# The volume is kept in ~/volume and is StreamPI's own: the sound system's memory of it proved
+# unreliable (a restarted output could come back at 100%). Everything that changes the volume
+# writes that file first; "hold" puts the output back to it whenever they differ.
+# Run by labwc for volume knobs, media keys and remotes, and by the web panel.
+set -u
+APP="" MAX_VOLUME=60 KNOB_STEP=2 KNOB_PRESS=playpause
+# shellcheck source=/dev/null
+[ -r /run/streampi/session.env ] && . /run/streampi/session.env
+export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
+sink=@DEFAULT_AUDIO_SINK@
+file=/var/lib/streampi/volume
+saved() {     # the volume to use: 25 until one is set, never above the limit
+    v=$(cat "$file" 2>/dev/null)
+    case $v in '' | *[!0-9]* | ????*) v=25 ;; esac
+    [ "$v" -le "$MAX_VOLUME" ] || v=$MAX_VOLUME
+    echo "$v"
+}
+volume() {    # volume N: remember it, then apply it
+    v=$1
+    [ "$v" -ge 0 ] || v=0
+    [ "$v" -le "$MAX_VOLUME" ] || v=$MAX_VOLUME
+    echo "$v" > "$file.new" && mv -f "$file.new" "$file"
+    wpctl set-volume $sink "$v%"
+}
+level() { wpctl get-volume $sink 2>/dev/null | awk '/Volume:/ {print int($2 * 100 + .5)}'; }
+act=${1:-}
+[ "$act" != press ] || act=$KNOB_PRESS
+# knob clicks come faster than each one finishes: take turns, or some would be lost
+case $act in up | down | set | hold | mute) exec 8> "$XDG_RUNTIME_DIR/streampi-volume.lock"; flock -w 2 8 ;; esac
+# Plexamp's sound comes from Caldera, not Chrome, so it is controlled over Plex's remote protocol
+plexamp() {
+    url=http://127.0.0.1:32500/player
+    ask() { curl -fsS -m 3 -H "X-Plex-Client-Identifier: streampi-key" "$url/$1?type=music&commandID=$(date +%s)"; }
+    case $1 in
+        playpause)
+            if ask timeline/poll | grep -o '<Timeline[^>]*type="music"[^>]*' | grep -q 'state="playing"'; then set -- pause; else set -- play; fi ;;
+        next) set -- skipNext ;;
+        previous) set -- skipPrevious ;;
+    esac
+    ask "playback/$1" >/dev/null
+}
+if [ "$APP" = plexamp ]; then
+    case $act in playpause | pause | next | previous) plexamp "$act" 2>/dev/null; exit ;; esac
+fi
+case $act in
+    up) wpctl set-mute $sink 0; volume $(($(saved) + KNOB_STEP)) ;;
+    down) volume $(($(saved) - KNOB_STEP)) ;;
+    set) case ${2:-} in '' | *[!0-9]* | ????*) exit 2 ;; esac; volume "$2"; exit ;;
+    get) saved; exit ;;
+    hold)
+        now=$(level)
+        [ -n "$now" ] || exit 1
+        [ "$now" != "$(saved)" ] || exit 0
+        # Bluetooth headphones have volume buttons of their own: follow those, up to the limit
+        if [ "$now" -le "$MAX_VOLUME" ] && wpctl inspect $sink | grep -q 'node.name = "bluez'; then volume "$now"; exit; fi
+        echo "volume was $now%, put back to $(saved)%"
+        wpctl set-volume $sink "$(saved)%"
+        exit ;;
+    mute) wpctl set-mute $sink toggle ;;
+    playpause) exec playerctl play-pause ;;
+    pause | next | previous) exec playerctl "$act" ;;
+    *) echo "usage: streampi-key up|down|press|mute|playpause|pause|next|previous" >&2; exit 2 ;;
+esac 2>/dev/null
+exec 8>&-
+# show the level on screen for a moment (wob, started by streampi-session)
+bar=$XDG_RUNTIME_DIR/streampi-bar
+[ -p "$bar" ] || exit 0
+level=$(wpctl get-volume $sink 2>/dev/null | awk '{print /MUTED/ ? 0 : int($2 * 100 + .5)}')
+# shellcheck disable=SC2016
+timeout 1 sh -c 'echo "$1" > "$2"' sh "${level:-0}" "$bar"

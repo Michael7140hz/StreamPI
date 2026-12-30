@@ -1,0 +1,19 @@
+<?xml version="1.0"?>
+<!-- written by streampi-helper at every start from /opt/streampi/files/rc.xml -->
+<labwc_config>
+  <core><decoration>server</decoration><gap>0</gap></core>
+  <keyboard>
+    <keybind key="XF86AudioRaiseVolume"><action name="Execute" command="/opt/streampi/bin/streampi-key up"/></keybind>
+    <keybind key="XF86AudioLowerVolume"><action name="Execute" command="/opt/streampi/bin/streampi-key down"/></keybind>
+    <keybind key="XF86AudioMute"><action name="Execute" command="/opt/streampi/bin/streampi-key press"/></keybind>
+    <keybind key="XF86AudioPlay"><action name="Execute" command="/opt/streampi/bin/streampi-key playpause"/></keybind>
+    <keybind key="XF86AudioPause"><action name="Execute" command="/opt/streampi/bin/streampi-key playpause"/></keybind>
+    <keybind key="XF86AudioStop"><action name="Execute" command="/opt/streampi/bin/streampi-key pause"/></keybind>
+    <keybind key="XF86AudioNext"><action name="Execute" command="/opt/streampi/bin/streampi-key next"/></keybind>
+    <keybind key="XF86AudioPrev"><action name="Execute" command="/opt/streampi/bin/streampi-key previous"/></keybind>
+  </keyboard>
+  <mouse><context name="Client"><mousebind button="Left" action="Press"><action name="Focus"/></mousebind></context></mouse>
+  <touch mapToOutput="@OUTPUT@"/>
+  <!-- maximized, not full screen: a full-screen window would cover the on-screen keyboard -->
+  <windowRules><windowRule identifier="*" serverDecoration="no"><action name="Maximize"/></windowRule></windowRules>
+</labwc_config>

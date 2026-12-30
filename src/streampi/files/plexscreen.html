@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Plexamp</title>
+<style>
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; background: #000; color: #fff; font-family: "Noto Sans", sans-serif; user-select: none; overflow: hidden; }
+main { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: clamp(8px, 2.5vmin, 20px); padding: 16px 24px; text-align: center; overflow-y: auto; }
+h1 { font-weight: 300; font-size: clamp(26px, 7vmin, 44px); margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; color: #b5b5bb; font-size: clamp(16px, 4vmin, 22px); line-height: 1.5; max-width: 34em; }
+#code { font: 700 clamp(56px, 17vmin, 110px)/1.1 "Noto Sans Mono", monospace; letter-spacing: .18em; margin-right: -.18em; }
+#qr { font: 10px/1 "Noto Sans Mono", "DejaVu Sans Mono", monospace; white-space: pre; margin: 0; text-align: left; }
+#raw { font: 14px/1.4 "Noto Sans Mono", "DejaVu Sans Mono", monospace; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; max-height: 45vh; overflow: auto; text-align: left; }
+#art { width: min(68vw, 52vh); aspect-ratio: 1; object-fit: cover; background: linear-gradient(135deg, #f7931e, #ec008c); }
+#bar { width: min(80vw, 520px); height: 4px; background: #333; } #bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #f7931e, #ec008c); }
+.keys { display: flex; gap: 28px; } button { font: inherit; color: #fff; background: none; border: 2px solid #fff; }
+.keys button { width: 76px; height: 76px; border-radius: 50%; padding: 20px; } .keys button:active, #full:active { background: #ec008c; border-color: #ec008c; }
+svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+#full { font-size: 15px; padding: 10px 18px; border-color: #55555c; color: #c9c9ce; }
+[hidden] { display: none !important; }
+@media (orientation: landscape) { #wait:has(#qr:not([hidden])) { display: grid; grid-template-columns: 1fr auto; align-content: center; column-gap: 28px; } #wait #qr { grid-column: 2; grid-row: 1 / span 4; align-self: center; } #play { display: grid; grid-template: 1fr auto auto auto auto 1fr / auto minmax(0, 1fr); gap: 0 32px; text-align: left; justify-items: start; }
+#art { grid-area: 1 / 1 / -1 / 2; width: min(42vw, 78vh); align-self: center; } #title { grid-area: 2 / 2; } #artist { grid-area: 3 / 2; margin: 8px 0 20px; }
+#bar { grid-area: 4 / 2; width: 100%; } .keys { grid-area: 5 / 2; margin-top: 22px; } }
+</style></head><body>
+<main id="wait"><h1 id="head">starting plexamp…</h1><p id="text"></p><div id="code" hidden></div><pre id="raw" hidden></pre><pre id="qr" hidden></pre><button id="full" hidden>open plexamp on this screen</button></main>
+<main id="play" hidden><img id="art" alt=""><h1 id="title"></h1><p id="artist"></p><div id="bar"><i></i></div>
+<div class="keys"><button data-do="previous" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M5 5h2v14H5zM19 5v14L8 12z"/></svg></button>
+<button id="pp" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="icon"/></svg></button>
+<button data-do="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M17 5h2v14h-2zM5 5v14l11-7z"/></svg></button></div></main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const WAIT = {
+    starting: ["starting plexamp…", ""],
+    link: ["link your plex account", "open plex.tv/link on your phone or computer and enter this code. plex warns that another device is signing in; that is this player."],
+    ready: ["ready", "in plexamp on your phone or computer, tap the player icon and choose StreamPI. your music plays here."],
+    down: ["plexamp didn't start", "open the StreamPI page at https://@HOST@.local:9090, choose player, then restart player."],
+};
+let last = "";
+async function tick() {
+    let s = { state: "starting" };
+    try { s = await (await fetch("/state")).json(); } catch (e) { /* shown as starting */ }
+    const w = WAIT[s.state];
+    $("wait").hidden = !w; $("play").hidden = !!w;
+    if (w) {
+        $("head").textContent = w[0];
+        const some = s.code || (s.lines || []).length || (s.qr || []).length;
+        $("text").textContent = s.state === "link" && !some ? "getting a code from plex…" : w[1];
+        for (const [id, text] of [["code", s.code || ""], ["raw", (s.lines || []).join("\n")], ["qr", (s.qr || []).join("\n")]]) { $(id).hidden = !text; $(id).textContent = text; }
+        $("full").hidden = s.state !== "ready";
+    } else {
+        last = s.state;
+        $("title").textContent = s.title || (s.state === "paused" ? "paused" : "playing");
+        $("artist").textContent = [s.artist, s.album].filter(Boolean).join(" · ");
+        const art = s.art ? "/art?" + s.art : ""; if ($("art").getAttribute("src") !== art) { if (art) $("art").src = art; else $("art").removeAttribute("src"); }
+        $("bar").firstChild.style.width = (s.duration ? Math.min(100, 100 * s.time / s.duration) : 0) + "%";
+        $("icon").setAttribute("d", s.state === "paused" ? "M7 4v16l13-8z" : "M6 5h4v14H6zM14 5h4v14h-4z");
+    }
+}
+const send = a => fetch("/" + a, { method: "POST", headers: { "X-StreamPI": "1" } }).then(() => setTimeout(tick, 250));
+$("pp").onclick = () => send(last === "paused" ? "play" : "pause");
+for (const b of document.querySelectorAll("[data-do]")) b.onclick = () => send(b.dataset.do);
+$("full").onclick = () => { location.href = "http://localhost:32500/"; };
+tick(); setInterval(tick, 1000);
+</script></body></html>

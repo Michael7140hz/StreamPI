@@ -1,0 +1,129 @@
+# StreamPI maintainer guide
+
+For people changing StreamPI, and for giving an AI assistant the full picture.
+
+## 1. What this is
+
+A Raspberry Pi OS Lite system that shows one web page: the chosen music service, in Google Chrome,
+inside a small Wayland compositor. Nothing is compiled here. It is shell, Python and a Cockpit page,
+plus two Bluetooth programs taken from FunePI's build.
+
+**Why Chrome:** Google's ARM64 Chrome includes Widevine, which the services need, and gets security
+fixes quickly. Rejected: Amazon's Windows app under Wine (needs Intel emulation on a Pi) and
+LineageOS (Android can't run Cockpit, and the Pi build was behind on security patches).
+
+## 2. How it runs
+
+```
+streampi.service (user streampi, tty7)
+  ExecStartPre  streampi-helper prepare    clean up, write Chrome policy, screen config, firewall
+  ExecStart     labwc -s streampi-session
+                  screen rotation, sound settings, volume guard
+                  squeekboard, wob, (Plexamp only) streampi-plexscreen
+                  Chrome, reopened if it closes
+Cockpit page ──> streampi-helper COMMAND (root, JSON answers)
+knob, media keys ──> labwc ──> streampi-key
+```
+
+| File in `src/streampi/` | On the Pi | Job |
+| --- | --- | --- |
+| `bin/streampi-helper` | `/opt/streampi/bin/` | The only program that changes settings. Commands are its `cmd_*` functions |
+| `bin/streampi-session` | same | Runs inside the compositor |
+| `bin/streampi-key` | same | Volume, knob and media keys |
+| `bin/streampi-plexamp` | same | Links and starts Caldera Music |
+| `bin/streampi-plexscreen` | same | Serves the Plexamp screen on `localhost:32501` |
+| `files/services.json` | `/opt/streampi/files/` | The services: address, allowed sites, notes |
+| `files/policy.json`, `rc.xml` | same | Templates for Chrome's policy and labwc |
+| `files/*.service`, `*.timer` | `/etc/systemd/system/` | Units |
+| `cockpit/` | `/usr/share/cockpit/streampi/` | Settings page |
+| `bt/` | `/opt/streampi/bt/` | FunePI's BlueZ build |
+
+| Data on the Pi | Holds |
+| --- | --- |
+| `/etc/streampi/streampi.conf` | Settings |
+| `/etc/streampi/update.conf` | Where the settings page gets new versions |
+| `/var/lib/streampi/apps/SERVICE/` | One Chrome profile per service, with its sign-in |
+| `/var/lib/streampi/volume` | The volume |
+| `/var/lib/streampi/caldera/` | Caldera's sign-in and cache |
+| `/run/streampi/` | Written at every start |
+| `/var/cache/streampi/last-update.json` | Last update run and security check |
+
+## 3. Things that broke once
+
+Keep these in mind; each cost a release.
+
+- **Leftovers.** The player runs in a login session, so systemd doesn't stop its programs. `prepare`
+  must kill them, or two launchers fight over Chrome for ever.
+- **`dtoverlay=` before `dtparam=audio=off`.** Without the empty line, `audio=off` applies to the
+  previous overlay (HDMI) instead of the headphone jack.
+- **HDMI sound makes some panels shimmer,** so choosing a DAC adds `noaudio`.
+- **Maximized, not full screen.** A full-screen window covers the on-screen keyboard.
+- **Volume.** Don't restart PipeWire needlessly, and don't trust its memory of the volume. Write
+  changes through `streampi-key`; its `hold` command puts back anything else.
+- **Unit sandboxes.** A missing folder in `ReadWritePaths=` stops even `+` commands (hence the `-`),
+  and `ProtectHome=yes` hides `/run/user`, where the sound socket is. `systemd-analyze verify` finds
+  neither: start the unit under a real systemd.
+- **Chrome's site list covers embedded pages too,** so CAPTCHA providers must be allowed.
+- **No battery clock.** Wait for the network time before using apt.
+- **Never add `--no-sandbox`, `RestrictNamespaces=` or a seccomp filter to the player.** They remove
+  or weaken Chrome's sandbox.
+
+## 4. Adding a service
+
+Add an entry to `files/services.json`:
+
+```json
+"example": {"name": "Example", "url": "https://play.example.com/", "allow": ["https://example.com"], "quality": "shown in the list"}
+```
+
+`allow` covers subdomains. Optional: `minwidth` (shrink the page to fit), `lan` (ports the player may
+use on the home network), `localnet` (site allowed to reach home devices). Add sign-in providers the
+service uses, and nothing wider. The settings page picks the entry up by itself. Update the README
+tables and the `--app` list in `install.sh`.
+
+## 5. Checking
+
+```sh
+bash tools/check.sh     # needs shellcheck, python3, node and xmllint
+```
+
+It lints the scripts, runs `tests/`, and compares the version, package, checksum and SBOM.
+
+Before a release, also try on a Pi: a fresh install, an update over the previous version, restart
+after changing rotation, the knob, sound output, volume after a restart, and "install updates".
+
+## 6. Releasing
+
+1. Raise the version in `src/streampi/VERSION`, in the README title and in a new `CHANGELOG.md` entry
+   with its date (`## 1.2.3 (2027-01-31)`).
+2. Review the CVEs (section 7), then run `python3 tools/sbom.py`.
+3. `bash tools/package.sh` builds `release/`. The same sources always give the same file.
+4. `bash tools/check.sh`
+5. Commit, tag `vVERSION` and push. Pis fetch `release/` from the `main` branch.
+
+If the repository moves or is renamed, change the address in `src/streampi/install.sh`, `README.md`,
+`docs/setup-guide.md` and `tools/sbom.py`. The settings page's update button needs a public repository.
+
+**Screenshots** in `docs/images/` are the real pages with sample data. Don't add pictures of the
+services' own pages; those belong to them.
+
+## 7. Security upkeep
+
+| Part | Who updates it | Watch |
+| --- | --- | --- |
+| Chrome | Update runs | [Chrome releases](https://chromereleases.googleblog.com/) |
+| Cockpit, PipeWire and other apt parts | Update runs | [Cockpit](https://security-tracker.debian.org/tracker/source-package/cockpit), [PipeWire](https://security-tracker.debian.org/tracker/source-package/pipewire) |
+| **BlueZ in `bt/`** | **Only a new StreamPI package** | [BlueZ](https://security-tracker.debian.org/tracker/source-package/bluez) |
+| Caldera Music | Update runs | [Release notes](https://forums.plex.tv/t/caldera-music-release-notes/939620) |
+
+**Now open:** BlueZ CVE-2026-159594, -159595 and -156494 have no fix. When one appears, rebuild in
+FunePI and copy `stage/bt/bluetoothd` and `bluetoothctl` into `src/streampi/bt/`. Then update the
+table in `tools/sbom.py` and check `bt/licenses/`.
+
+Rules to keep:
+
+- The helper checks every value and never uses a shell. New settings need a check in `SETTINGS`.
+- The page sets text with `textContent`, never as HTML.
+- Nothing listens on the network except Cockpit and, while Plexamp is open, Caldera.
+- Downloads run as root only after HTTPS and, where one exists, a checksum. A `.sha256` in the same
+  repository catches damage, not a hijacked account: use two-factor sign-in on GitHub.

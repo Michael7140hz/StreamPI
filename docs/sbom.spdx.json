@@ -1,0 +1,460 @@
+{
+  "spdxVersion": "SPDX-2.3",
+  "dataLicense": "CC0-1.0",
+  "SPDXID": "SPDXRef-DOCUMENT",
+  "name": "StreamPI-0.4.2",
+  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.4.2-bc7917126018",
+  "creationInfo": {
+    "created": "2026-12-30T00:00:00Z",
+    "creators": [
+      "Tool: StreamPI tools/sbom.py"
+    ]
+  },
+  "hasExtractedLicensingInfos": [
+    {
+      "licenseId": "LicenseRef-Google-Chrome",
+      "name": "Google Chrome terms",
+      "extractedText": "Proprietary. See https://www.google.com/chrome/terms/"
+    },
+    {
+      "licenseId": "LicenseRef-Proprietary",
+      "name": "Caldera Music",
+      "extractedText": "Closed-source; terms from its maker, Caldera Homes, LLC."
+    }
+  ],
+  "packages": [
+    {
+      "SPDXID": "SPDXRef-StreamPI",
+      "name": "StreamPI",
+      "versionInfo": "0.4.2",
+      "downloadLocation": "https://github.com/Michael7140hz/StreamPI",
+      "filesAnalyzed": false,
+      "licenseConcluded": "GPL-3.0-or-later",
+      "licenseDeclared": "GPL-3.0-or-later",
+      "copyrightText": "NOASSERTION"
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-1",
+      "name": "BlueZ (bluetoothd, bluetoothctl; 28 upstream security patches)",
+      "versionInfo": "5.87",
+      "downloadLocation": "https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "See the CVE review."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-2",
+      "name": "GLib",
+      "versionInfo": "2.88.4",
+      "downloadLocation": "https://download.gnome.org/sources/glib/2.88/glib-2.88.4.tar.xz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Part of the Bluetooth build."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-3",
+      "name": "PCRE2",
+      "versionInfo": "10.49",
+      "downloadLocation": "https://github.com/PCRE2Project/pcre2",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "BSD-3-Clause",
+      "copyrightText": "NOASSERTION",
+      "comment": "Used by GLib."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-4",
+      "name": "libffi",
+      "versionInfo": "3.8.0",
+      "downloadLocation": "https://github.com/libffi/libffi",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "Used by GLib."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-5",
+      "name": "D-Bus library",
+      "versionInfo": "1.16.2",
+      "downloadLocation": "https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "AFL-2.1 OR GPL-2.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Part of the Bluetooth build."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-6",
+      "name": "Expat",
+      "versionInfo": "2.9.0",
+      "downloadLocation": "https://github.com/libexpat/libexpat",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "Part of the Bluetooth build."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-7",
+      "name": "SBC",
+      "versionInfo": "2.2",
+      "downloadLocation": "https://www.kernel.org/pub/linux/bluetooth/sbc-2.2.tar.xz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Part of the Bluetooth build."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-8",
+      "name": "GNU Readline",
+      "versionInfo": "8.3",
+      "downloadLocation": "https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-3.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "bluetoothctl only."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-9",
+      "name": "ncurses",
+      "versionInfo": "6.6",
+      "downloadLocation": "https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "X11",
+      "copyrightText": "NOASSERTION",
+      "comment": "bluetoothctl only."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-10",
+      "name": "GNU C library (static)",
+      "versionInfo": "2.39",
+      "downloadLocation": "https://packages.ubuntu.com/noble/libc6-dev",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Gets no apt updates. FunePI's review found its 2026 flaws are in the DNS resolver and dynamic loader, which these programs don't use."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-11",
+      "name": "Selawik fonts",
+      "versionInfo": "1.01",
+      "downloadLocation": "https://github.com/microsoft/Selawik",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "OFL-1.1",
+      "copyrightText": "NOASSERTION",
+      "comment": "Used by the settings page."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-12",
+      "name": "Google Chrome",
+      "versionInfo": "newest stable",
+      "downloadLocation": "https://dl.google.com/linux/chrome/deb/",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LicenseRef-Google-Chrome",
+      "copyrightText": "NOASSERTION",
+      "comment": "Google's signed repository. Proprietary; includes Widevine. Updated by StreamPI's update runs."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-13",
+      "name": "Cockpit (ws, bridge, system, networkmanager)",
+      "versionInfo": "trixie-backports",
+      "downloadLocation": "https://packages.debian.org/trixie-backports/cockpit",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "See the CVE review."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-14",
+      "name": "labwc",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/labwc",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-only",
+      "copyrightText": "NOASSERTION",
+      "comment": "Compositor. Debian's tracker lists no CVE."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-15",
+      "name": "wlr-randr",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/wlr-randr",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "Screen rotation and resolution."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-16",
+      "name": "squeekboard",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/squeekboard",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-3.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "On-screen keyboard."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-17",
+      "name": "wob",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/wob",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "ISC",
+      "copyrightText": "NOASSERTION",
+      "comment": "Volume bar."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-18",
+      "name": "playerctl",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/playerctl",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-3.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Play, pause and skip."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-19",
+      "name": "PipeWire (pipewire-alsa, libspa-0.2-bluetooth)",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/pipewire",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "See the CVE review. pipewire-pulse is left out on purpose."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-20",
+      "name": "WirePlumber",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/wireplumber",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "Sound routing."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-21",
+      "name": "RealtimeKit",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/rtkit",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-3.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Audio priority."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-22",
+      "name": "BlueZ package",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/bluez",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "For its D-Bus rules only; its service is masked and never runs."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-23",
+      "name": "nftables",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/nftables",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-only",
+      "copyrightText": "NOASSERTION",
+      "comment": "Firewall."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-24",
+      "name": "curl, gpg, python3, sudo, procps, kbd, alsa-utils, dbus-user-session, dconf, GSettings schemas, GLib tools, Debian keyring, CA certificates",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "NOASSERTION",
+      "copyrightText": "NOASSERTION",
+      "comment": "Standard Debian packages."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-25",
+      "name": "Noto fonts (core, CJK)",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/fonts-noto-core",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "OFL-1.1",
+      "copyrightText": "NOASSERTION",
+      "comment": "Fonts for web pages."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-26",
+      "name": "Caldera Music",
+      "versionInfo": "newest stable, 1.2 or later",
+      "downloadLocation": "https://caldera.homes/music/headless/",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LicenseRef-Proprietary",
+      "copyrightText": "NOASSERTION",
+      "comment": "Only when Plexamp is installed from the settings page. Closed-source, downloaded over HTTPS from its maker, who publishes no checksums."
+    }
+  ],
+  "relationships": [
+    {
+      "spdxElementId": "SPDXRef-DOCUMENT",
+      "relationshipType": "DESCRIBES",
+      "relatedSpdxElement": "SPDXRef-StreamPI"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-1"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-2"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-3"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-4"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-5"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-6"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-7"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-8"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-9"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-10"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "CONTAINS",
+      "relatedSpdxElement": "SPDXRef-Pkg-11"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-12"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-13"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-14"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-15"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-16"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-17"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-18"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-19"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-20"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-21"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-22"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-23"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-24"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-25"
+    },
+    {
+      "spdxElementId": "SPDXRef-Pkg-26",
+      "relationshipType": "OPTIONAL_COMPONENT_OF",
+      "relatedSpdxElement": "SPDXRef-StreamPI"
+    }
+  ]
+}

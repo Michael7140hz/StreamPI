@@ -1,0 +1,48 @@
+# The music player: labwc (a small Wayland compositor) on tty7 with one Chrome window.
+[Unit]
+Description=StreamPI music player
+After=systemd-user-sessions.service systemd-logind.service sound.target getty@tty7.service
+Conflicts=getty@tty7.service
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+User=streampi
+PAMName=streampi-kiosk
+TTYPath=/dev/tty7
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty7
+UtmpMode=user
+Environment=XDG_SESSION_TYPE=wayland WLR_LIBINPUT_NO_DEVICES=1
+Environment=XCURSOR_PATH=/opt/streampi/icons XCURSOR_THEME=streampi-blank XCURSOR_SIZE=24
+WorkingDirectory=/var/lib/streampi
+# "+" runs as root outside the sandbox: clears leftovers of the last run (they live in the
+# login session, where systemd does not stop them) and writes the policy and screen config
+ExecStartPre=+/opt/streampi/bin/streampi-helper prepare
+ExecStartPre=+-/usr/bin/chvt 7
+ExecStart=/usr/bin/labwc -C /run/streampi/labwc -s /opt/streampi/bin/streampi-session
+ExecStopPost=+/opt/streampi/bin/streampi-helper cleanup
+Restart=always
+RestartSec=3
+
+# RestrictNamespaces= is left out on purpose: Chrome builds its own sandbox from user
+# namespaces, and blocking those would weaken it.
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=full
+InaccessiblePaths=-/home -/root
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

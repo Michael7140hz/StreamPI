@@ -1,0 +1,10 @@
+[Unit]
+Description=StreamPI nightly updates
+
+[Timer]
+OnCalendar=*-*-* 04:00
+RandomizedDelaySec=45min
+# not Persistent=: a missed night is made up for by streampi-bootupdate.timer
+
+[Install]
+WantedBy=timers.target

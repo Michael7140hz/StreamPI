@@ -1,0 +1,15 @@
+[Unit]
+Description=StreamPI firewall: web panel for the home network only, player kept off it
+Wants=network-pre.target
+Before=network-pre.target cockpit.socket
+DefaultDependencies=no
+After=local-fs.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/opt/streampi/bin/streampi-helper firewall
+ExecReload=/opt/streampi/bin/streampi-helper firewall
+
+[Install]
+WantedBy=multi-user.target

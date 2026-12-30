@@ -1,0 +1,13 @@
+{
+    "version": 0,
+    "name": "streampi",
+    "require": { "cockpit": "300" },
+    "menu": {
+        "index": {
+            "label": "StreamPI",
+            "order": 1,
+            "keywords": [ { "matches": ["music", "player", "amazon", "qobuz", "tidal", "plex", "bluetooth", "volume", "screen", "update"] } ]
+        }
+    },
+    "content-security-policy": "default-src 'self'; connect-src 'self' ws: wss:; form-action 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; font-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'"
+}

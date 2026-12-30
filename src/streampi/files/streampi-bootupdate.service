@@ -1,0 +1,15 @@
+[Unit]
+Description=StreamPI updates and security check after starting
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/opt/streampi/bin/streampi-helper autoupdate boot
+# music comes first
+Nice=15
+CPUWeight=20
+IOWeight=20
+# turning the Pi off waits for the update to finish instead of breaking it off
+KillMode=mixed
+TimeoutStopSec=30min

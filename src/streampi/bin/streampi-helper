@@ -1,0 +1,896 @@
+#!/usr/bin/python3 -I
+"""streampi-helper: the only program that changes StreamPI's settings.
+
+The Cockpit page runs it as root (through Cockpit's administrative access) with one
+command; systemd runs prepare, cleanup, firewall and autoupdate. Every argument is
+checked here, nothing goes through a shell, and answers are JSON ({"error": ...} when
+something is refused). Commands are the cmd_* functions below.
+"""
+import fcntl
+import glob
+import hashlib
+import ipaddress
+import json
+import os
+import pwd
+import re
+import shutil
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+
+OPT = "/opt/streampi"
+CONF = "/etc/streampi/streampi.conf"
+UPDATE_CONF = "/etc/streampi/update.conf"
+RUN = "/run/streampi"
+HOME = "/var/lib/streampi"
+STAGING = "/var/lib/streampi-staging"
+POLICY = "/etc/opt/chrome/policies/managed/streampi.json"
+USER = "streampi"
+BTCTL = OPT + "/bt/bluetoothctl"
+LAST_UPDATE = "/var/cache/streampi/last-update.json"
+CALDERA = "/opt/streampi-caldera"
+CALDERA_HOME = HOME + "/caldera"
+CALDERA_URL = "https://releases.caldera.homes/music/headless"
+MAX_PACKAGE = 200 << 20
+ENV = {"PATH": "/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL": "C.UTF-8"}
+SITES = ["amazon.com", "amazon.ca", "amazon.co.uk", "amazon.de", "amazon.fr", "amazon.it", "amazon.es",
+         "amazon.co.jp", "amazon.in", "amazon.com.au", "amazon.com.br", "amazon.com.mx"]
+# CAPTCHA boxes that sign-in pages embed; Chrome's site list applies to embedded pages too
+CAPTCHA = ["https://www.google.com/recaptcha", "https://www.recaptcha.net/recaptcha", "https://challenges.cloudflare.com",
+           "https://hcaptcha.com", "https://arkoselabs.com", "https://awswaf.com", "https://captcha-delivery.com"]
+OVERLAYS = {"boss": "allo-boss-dac-pcm512x-audio", "katana": "allo-katana-dac-audio", "none": None}
+PRIVATE4 = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.0/10"
+PRIVATE6 = "fc00::/7, fe80::/10"
+
+
+class Refused(Exception):
+    pass
+
+
+def number(lo, hi):
+    return lambda v: re.fullmatch(r"[0-9]{1,3}", v) and lo <= int(v) <= hi
+
+
+def services():
+    with open(OPT + "/files/services.json", encoding="utf-8") as f:
+        return json.load(f)
+
+
+# every setting, its default and the check a new value must pass
+SETTINGS = {
+    "APP": ("amazon", lambda v: v in services()),
+    "AMAZON_SITE": ("amazon.com", lambda v: v in SITES),
+    "ROTATE": ("0", lambda v: v in ("0", "90", "180", "270")),
+    "ZOOM": ("1.0", lambda v: re.fullmatch(r"[0-2]\.[0-9]{1,2}", v) and 0.5 <= float(v) <= 2.5),
+    "MODE": ("", lambda v: v == "" or re.fullmatch(r"[0-9]{3,4}x[0-9]{3,4}@[0-9]{2,3}(\.[0-9]{1,6})?Hz", v)),
+    "MAX_VOLUME": ("60", number(5, 100)),
+    "KNOB_STEP": ("2", number(1, 10)),
+    "KNOB_PRESS": ("playpause", lambda v: v in ("playpause", "mute")),
+    "BLUETOOTH": ("off", lambda v: v in ("on", "off")),
+    "AUTO_UPDATE": ("both", lambda v: v in ("both", "boot", "night", "off")),
+    "PLEX": ("on", lambda v: v in ("on", "off")),
+    "DAC": ("none", lambda v: v in OVERLAYS),
+}
+
+
+def sh(*argv, check=False, timeout=60, text=None):
+    """Run a program; returns (exit code, output). Never uses a shell."""
+    try:
+        r = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=ENV, timeout=timeout,
+                           input=text, stdin=None if text is not None else subprocess.DEVNULL, encoding="utf-8", errors="replace")
+        code, out = r.returncode, r.stdout
+    except subprocess.TimeoutExpired:
+        code, out = 124, "timed out"
+    except OSError as ex:
+        code, out = 127, str(ex)
+    if check and code:
+        raise Refused("%s: %s" % (os.path.basename(argv[0]), out.strip()[-300:] or "failed"))
+    return code, out
+
+
+def as_player(*argv, **kw):
+    """Run a program as the player's own account, inside its sound and screen session."""
+    run = "/run/user/%d" % pwd.getpwnam(USER).pw_uid
+    sock = sorted(glob.glob(run + "/wayland-?"))
+    return sh("runuser", "-u", USER, "--", "env", "XDG_RUNTIME_DIR=" + run, "HOME=" + HOME,
+              "DBUS_SESSION_BUS_ADDRESS=unix:path=%s/bus" % run,
+              "WAYLAND_DISPLAY=" + (os.path.basename(sock[-1]) if sock else "wayland-0"), *argv, **kw)
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return f.read().replace("\0", "").strip()
+    except OSError:
+        return default
+
+
+def write(path, text, mode=0o644):
+    """Replace a file in one step, so a power cut can't leave half of it."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".streampi-")
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.chmod(tmp, mode)
+    os.replace(tmp, path)
+
+
+def conf():
+    """The settings, with the default for anything missing or not valid."""
+    found = dict(re.findall(r"^([A-Z_]+)=(.*)$", read(CONF), re.M))
+    return {k: (found[k].strip() if k in found and ok(found[k].strip()) else d) for k, (d, ok) in SETTINGS.items()}
+
+
+def save(c):
+    write(CONF, "# StreamPI settings; change them in the web panel (https://%s.local:9090)\n%s" % (
+        os.uname().nodename, "".join("%s=%s\n" % kv for kv in c.items())))
+
+
+def current_app(c):
+    app = read(RUN + "/app")        # a "play now" choice lasts until the Pi restarts
+    return app if app in services() else c["APP"]
+
+
+def app_url(app, c):
+    return services()[app]["url"].replace("@SITE@", c["AMAZON_SITE"])
+
+
+# --- run by systemd -----------------------------------------------------------
+
+def cmd_cleanup():
+    """Stop anything the last run left behind; systemd can't, as it lives in a login session."""
+    for pattern in ("^(/bin/sh )?/opt/streampi/bin/streampi-session", "^/usr/bin/labwc", "^/opt/google/chrome/", "^(/bin/bash )?/usr/bin/google-chrome",
+                    "^squeekboard", "^wob", "^/usr/bin/python3 -I /opt/streampi/bin/streampi-plexscreen"):
+        sh("pkill", "-KILL", "-u", USER, "-f", pattern)
+
+
+def close_chrome():
+    """Let Chrome save before its screen goes, or sites forget things like their own volume slider."""
+    sh("pkill", "-KILL", "-u", USER, "-f", "^/bin/sh /opt/streampi/bin/streampi-session")     # it would reopen Chrome
+    if sh("pkill", "-TERM", "-u", USER, "-f", "^/opt/google/chrome/chrome --user-data-dir")[0] == 0:
+        for _ in range(40):
+            if sh("pgrep", "-u", USER, "-f", "^/opt/google/chrome/chrome --user-data-dir")[0]:
+                break
+            time.sleep(0.1)
+
+
+def cmd_prepare():
+    """Before every start: clean up, then write Chrome's policy and the screen and session config."""
+    cmd_cleanup()
+    c = conf()
+    app = current_app(c)
+    svc = services()[app]
+    with open(OPT + "/files/policy.json", encoding="utf-8") as f:
+        policy = json.load(f)
+    policy["URLBlocklist"] = ["*"]
+    policy["URLAllowlist"] = [a.replace("@SITE@", c["AMAZON_SITE"]) for a in svc["allow"]] + CAPTCHA
+    if svc.get("localnet"):      # a web page may reach the Plex server at home without asking on screen
+        policy["LocalNetworkAccessAllowedForUrls"] = [svc["localnet"]]
+    write(POLICY, json.dumps(policy, indent=2) + "\n")
+
+    output = "HDMI-A-1"
+    for s in sorted(glob.glob("/sys/class/drm/card*-*/status")):
+        name = re.sub(r"^card\d+-", "", s.split("/")[-2])
+        if read(s) == "connected" and re.fullmatch(r"[A-Za-z0-9-]+", name):
+            output = name
+            break
+    write(RUN + "/labwc/rc.xml", read(OPT + "/files/rc.xml").replace("@OUTPUT@", output) + "\n")
+    write(RUN + "/labwc/menu.xml", read(OPT + "/files/menu.xml") + "\n")
+    env = {"APP": app, "URL": app_url(app, c), "ZOOM": c["ZOOM"], "MODE": c["MODE"],
+           "TRANSFORM": "normal" if c["ROTATE"] == "0" else c["ROTATE"],
+           "MAX_VOLUME": c["MAX_VOLUME"], "KNOB_STEP": c["KNOB_STEP"], "KNOB_PRESS": c["KNOB_PRESS"],
+           "MINWIDTH": str(int(svc.get("minwidth", 0)))}
+    # every value has passed its check above, so none can hold a quote
+    write(RUN + "/session.env", "".join("%s='%s'\n" % kv for kv in env.items()))
+    os.chmod(RUN, 0o755)
+    os.chmod(RUN + "/labwc", 0o755)
+    try:
+        cmd_firewall()
+    except Refused as ex:
+        print("firewall: %s" % ex, file=sys.stderr)
+    # Caldera runs only while Plexamp is the open service
+    uid = pwd.getpwnam(USER).pw_uid
+    # its box: the sound socket stays reachable, the session bus and systemd (which could run things outside) don't
+    unit = ("[Service]\nEnvironment=XDG_RUNTIME_DIR=/run/user/%d\n"
+            "InaccessiblePaths=-/run/user/%d/bus -/run/user/%d/systemd\n" % (uid, uid, uid))
+    dropin = "/run/systemd/system/streampi-plexamp.service.d/sound.conf"
+    if read(dropin) != unit.strip():
+        write(dropin, unit)
+        sh("systemctl", "daemon-reload")
+    sh("systemctl", "--no-block", "restart" if svc.get("player") == "caldera" else "stop", "streampi-plexamp.service")
+
+
+def cmd_plexamp_wait():
+    """Before Caldera starts: make its folder and wait for the player's sound system."""
+    sh("runuser", "-u", USER, "--", "mkdir", "-p", "-m", "0700", CALDERA_HOME, check=True)
+    run = "/run/user/%d/" % pwd.getpwnam(USER).pw_uid
+    for _ in range(60):
+        if os.path.exists(run + "pipewire-0") and os.path.exists(run + "bus"):
+            return
+        time.sleep(1)
+    raise Refused("the sound system didn't start")
+
+
+def cmd_firewall():
+    """Web panel: home network only. Player: internet only, so a bad page can't reach your other devices."""
+    v4, v6 = [PRIVATE4, "127.0.0.0/8"], [PRIVATE6, "::1/128"]
+    for fam, dst in (("-4", v4), ("-6", v6)):
+        for line in sh("ip", fam, "route", "show", "table", "main")[1].splitlines():
+            net = line.split(" ")[0]
+            if "/" in net and " via " not in line:
+                try:
+                    dst.append(str(ipaddress.ip_network(net)))
+                except ValueError:
+                    pass
+    uid = pwd.getpwnam(USER).pw_uid
+    lan = services()[current_app(conf())].get("lan", [])
+    plex = "meta skuid %d tcp dport { %s } accept" % (uid, ", ".join(str(int(p)) for p in lan)) if lan else ""
+    cast = ""
+    if services()[current_app(conf())].get("player") == "caldera":
+        # Plexamp on your phone may find this player and send it music; nobody outside the home network can
+        cast = "ip saddr @home4 tcp dport 32500 accept\n        ip saddr @home4 udp dport 32412 accept\n        ip6 saddr @home6 tcp dport 32500 accept"
+        plex += """
+        oifname lo tcp dport { 32500, 32501 } accept
+        ct state established accept
+        udp sport 32412 accept"""
+    code, msg = sh("nft", "-f", "-", text="""table inet streampi
+delete table inet streampi
+table inet streampi {
+    set home4 { type ipv4_addr; flags interval; auto-merge; elements = { %s } }
+    set home6 { type ipv6_addr; flags interval; auto-merge; elements = { %s } }
+    chain input {
+        type filter hook input priority filter - 5; policy accept;
+        meta nfproto ipv4 tcp dport 9090 ip saddr != @home4 drop
+        meta nfproto ipv6 tcp dport 9090 ip6 saddr != @home6 drop
+        %s
+        iifname != lo tcp dport { 32500, 32501 } drop
+        iifname != lo udp dport { 9999, 32412, 44201 } drop
+    }
+    chain output {
+        type filter hook output priority filter - 5; policy accept;
+        meta skuid != %d accept
+        meta l4proto { tcp, udp } th dport 53 accept
+        %s
+        ip daddr @home4 reject
+        ip6 daddr @home6 reject
+    }
+}
+""" % (", ".join(v4), ", ".join(v6), cast, uid, plex))
+    if code:
+        raise Refused("nft: " + msg.strip()[-300:])
+
+
+def chrome_version():
+    code, v = sh("dpkg-query", "-W", "-f", "${Version}", "google-chrome-stable")
+    return "" if code else v.strip()
+
+
+def playing():
+    return any(re.search(r"^rate", read(f), re.M) for f in glob.glob("/proc/asound/card*/pcm*p/sub*/hw_params"))
+
+
+APT = ("-o", "DPkg::Lock::Timeout=600", "-o", "Dpkg::Options::=--force-confold")
+
+
+def clock_ready():
+    """The Pi has no battery clock: until it has asked the network for the time, downloads look forged or expired."""
+    for _ in range(150):
+        if os.path.exists("/run/systemd/timesync/synchronized") or sh("timedatectl", "show", "-p", "NTPSynchronized", "--value")[1].strip() == "yes":
+            return
+        time.sleep(2)
+    raise Refused("no internet connection, or the clock isn't set yet")
+
+
+def pending():
+    return re.findall(r"^Inst (\S+)(?: \[(\S+)\])? \((\S+)", sh("apt-get", "-s", "--with-new-pkgs", "upgrade", timeout=120)[1], re.M)
+
+
+def security_check():
+    """StreamPI's own protections, checked after every update run. Not a scan for unknown flaws."""
+    def rules():
+        code, out = sh("nft", "list", "table", "inet", "streampi")
+        return code == 0 and "skuid" in out and "dport 9090" in out
+
+    def locked():
+        try:
+            return json.loads(read(POLICY))["URLBlocklist"] == ["*"]
+        except (ValueError, KeyError):
+            return False
+
+    if not rules():
+        try:
+            cmd_firewall()      # put it back
+        except Refused:
+            pass
+    left = len(pending())
+    passwd = sh("passwd", "-S", USER)[1].split()
+    nopass = sh("grep", "-rlsE", "^[^#]*NOPASSWD", "/etc/sudoers", "/etc/sudoers.d")[1].strip()
+    return [{"ok": bool(ok), "text": good if ok else bad} for ok, good, bad in (
+        (not left, "all installed software is up to date", "%d updates could not be installed yet" % left),
+        (rules(), "the firewall is on", "the firewall is off, and could not be turned on"),
+        (locked(), "the player only opens the chosen service", "the player's site list is missing; restart the player"),
+        (sh("pgrep", "-u", USER, "-f", "--", "--no-sandbox")[0] != 0, "chrome's sandbox is on", "chrome is running without its sandbox"),
+        (len(passwd) > 1 and passwd[1] == "L", "nobody can log in to the player's account", "the player's account has a password; lock it with: sudo passwd -l streampi"),
+        (re.search(r"(?mi)^\s*LoginTo\s*=\s*false", read("/etc/cockpit/cockpit.conf")), "this page can't be used to reach other machines", "cockpit allows logging in to other machines; run StreamPI's installer again"),
+        (not nopass, "sudo asks for a password", "sudo works without a password, so your pi password is all that protects it"),
+    )]
+
+
+def cmd_autoupdate(*mode):
+    """autoupdate [boot]: install updates, check the protections and note the result for the web panel.
+
+    At boot somebody is probably about to listen, so nothing is restarted: a new Chrome or
+    Caldera is used from the next start. At night an idle player is reopened with the new one.
+    """
+    boot = mode == ("boot",)
+    os.makedirs("/run/lock", exist_ok=True)
+    lock = open("/run/lock/streampi-update", "w")
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        print("another update is running")
+        return
+    ENV["DEBIAN_FRONTEND"] = "noninteractive"
+    result = {"error": "the pi was switched off too soon", "installed": 0, "checks": [], "boot": boot, "time": 0}
+    write(LAST_UPDATE, json.dumps(result))
+    result["error"] = ""
+    try:
+        clock_ready()
+        before = chrome_version()
+        for argv in (("update",), ("-y", "--with-new-pkgs", "--download-only", "upgrade"), ("-y", "--with-new-pkgs", "upgrade")):
+            if argv[-1] == "upgrade" and "--download-only" not in argv:
+                # From here on, shutting down waits for the update (see the service files): a
+                # half-installed package could leave the Pi unable to start. Programs started
+                # below ignore this signal too.
+                signal.signal(signal.SIGTERM, signal.SIG_IGN)
+                sh("dpkg", "--force-confold", "--configure", "-a", timeout=1800)    # finish what a power cut left half done
+            code, msg = sh("apt-get", *APT, *argv, timeout=5400)
+            print(msg, flush=True)
+            result["installed"] += len(re.findall(r"^Setting up ", msg, re.M))
+            if argv[0] == "update" and (code or re.search(r"^(W: Failed to fetch|Err:)", msg, re.M)):
+                raise Refused("couldn't download the list of updates")      # apt calls this a success
+            if code and "--download-only" not in argv:
+                raise Refused("some updates didn't install; see the logs")
+        if os.path.exists(CALDERA + "/VERSION"):
+            try:
+                cmd_plexamp_update(*(("keep-running",) if boot or playing() else ()))
+            except Refused as ex:
+                print("Caldera was not updated: %s" % ex)
+        if chrome_version() != before:
+            if boot or playing():
+                write(RUN + "/restart-wanted", "1\n")
+            else:
+                restart()
+    except Refused as ex:
+        result["error"] = str(ex)
+        raise
+    finally:
+        result["checks"] = security_check()
+        result["time"] = int(time.time())
+        write(LAST_UPDATE, json.dumps(result))
+
+
+def updating():
+    return any(job(u) == "running" for u in ("streampi-update.service", "streampi-autoupdate.service", "streampi-bootupdate.service"))
+
+
+# --- the web panel --------------------------------------------------------------
+
+def restart():
+    if os.path.exists(RUN + "/restart-wanted"):
+        os.unlink(RUN + "/restart-wanted")
+    close_chrome()
+    sh("systemctl", "reset-failed", "streampi.service")
+    sh("systemctl", "restart", "streampi.service", check=True, timeout=120)
+
+
+def fetch(url, path, limit):
+    sh("curl", "-fsSL", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-filesize", str(limit),
+       "--max-time", "900", "-o", path, url, check=True, timeout=1000)
+
+
+def cmd_plexamp_update(*keep):
+    """Install or update Caldera Music, the player behind the Plexamp screen.
+
+    With "keep-running", music goes on and the new version is used from the next start.
+
+    It comes straight from its maker, who publishes no checksums: HTTPS is the only
+    protection. It is kept root-owned, so it can't replace itself; this is its updater.
+    """
+    with tempfile.TemporaryDirectory(dir="/opt", prefix=".caldera-") as tmp:
+        os.chmod(tmp, 0o755)
+        fetch(CALDERA_URL + "/latest/latest.json", tmp + "/latest.json", 1 << 20)
+        m = re.search(r'"version"\s*:\s*"([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"', read(tmp + "/latest.json"))
+        if not m:
+            raise Refused("couldn't find Caldera's current version")
+        version = m.group(1)
+        have = read(CALDERA + "/VERSION")
+        nums = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)[:3]]
+        if nums(version) < [1, 2, 0]:
+            raise Refused("Caldera %s has no Plexamp screen" % version)
+        if have and nums(version) <= nums(have):
+            print("Caldera %s is up to date" % have, file=sys.stderr)
+            return
+        pkg = tmp + "/caldera.tar.gz"
+        fetch("%s/v%s/caldera-music-%s-linux-aarch64.tar.gz" % (CALDERA_URL, version, version), pkg, MAX_PACKAGE)
+        with open(pkg, "rb") as f:
+            print("Caldera %s, sha256 %s" % (version, hashlib.sha256(f.read()).hexdigest()), file=sys.stderr)
+        new = tmp + "/new"
+        os.mkdir(new, 0o755)
+        install_caldera(pkg, new, version)
+        if not keep:
+            sh("systemctl", "stop", "streampi-plexamp.service", timeout=60)
+        if os.path.exists(CALDERA):
+            os.rename(CALDERA, tmp + "/old")
+        os.rename(new, CALDERA)
+    if not keep and services()[current_app(conf())].get("player") == "caldera":
+        sh("systemctl", "--no-block", "start", "streampi-plexamp.service")
+
+
+def install_caldera(pkg, new, version):
+    """Unpack into a new folder and check it is what was asked for."""
+    try:
+        with tarfile.open(pkg, "r:gz") as tf:
+            if sum(t.size for t in tf) > 4 * MAX_PACKAGE:
+                raise Refused("Caldera's download is far too large")
+        with tarfile.open(pkg, "r:gz") as tf:
+            tf.extractall(new, filter="data")       # refuses paths and links that leave the folder
+    except (tarfile.TarError, OSError, EOFError) as ex:
+        raise Refused("Caldera's download is damaged: %s" % ex)
+    if read(new + "/VERSION") != version or not os.path.isfile(new + "/bin/caldera-music"):
+        raise Refused("Caldera's download isn't the version that was asked for")
+    if not os.path.isfile(new + "/share/plexamp-web/index.html"):
+        raise Refused("this Caldera version has no Plexamp screen")
+    for d, dirs, files in os.walk(new):
+        os.chown(d, 0, 0)
+        os.chmod(d, 0o755)
+        for f in files:
+            path = os.path.join(d, f)
+            os.chown(path, 0, 0, follow_symlinks=False)
+            if not os.path.islink(path):
+                os.chmod(path, 0o755 if os.stat(path).st_mode & 0o100 else 0o644)
+
+
+def cmd_plexamp_install():
+    start_job("streampi-caldera.service", OPT + "/bin/streampi-helper", "plexamp-update")
+
+
+def cmd_plexamp_unlink():
+    """Forget the Plex account Caldera uses."""
+    sh("systemctl", "stop", "streampi-plexamp.service", timeout=60)
+    sh("runuser", "-u", USER, "--", "rm", "-rf", "--", CALDERA_HOME, check=True)
+    if services()[current_app(conf())].get("player") == "caldera":
+        sh("systemctl", "--no-block", "start", "streampi-plexamp.service")
+
+
+def cmd_plex(v):
+    """plex on|off: show the Plex choices, or hide them and remove Caldera and its sign-in."""
+    if v not in ("on", "off"):
+        raise Refused("on or off")
+    c = conf()
+    c["PLEX"] = v
+    if v == "off":
+        was = services()[current_app(c)].get("group") == "plex"
+        if services()[c["APP"]].get("group") == "plex":
+            c["APP"] = SETTINGS["APP"][0]
+        if services().get(read(RUN + "/app"), {}).get("group") == "plex":
+            os.unlink(RUN + "/app")
+        save(c)
+        cmd_plexamp_unlink()
+        shutil.rmtree(CALDERA, ignore_errors=True)
+        if was:
+            restart()
+    save(c)
+
+
+def plexamp_state():
+    """What the web panel shows for Plexamp: version, linked or not, and the sign-in text with its code."""
+    linked = False
+    try:
+        linked = bool(json.loads(as_player("cat", CALDERA_HOME + "/config/preferences.json", timeout=5)[1])["plex"]["token"])
+    except (ValueError, KeyError, TypeError):
+        pass
+    text = ""
+    if not linked:      # the Plexamp screen reads the code; it runs only while Plexamp is open
+        try:
+            d = json.loads(sh("curl", "-s", "-m", "4", "http://localhost:32501/state")[1])
+            text = ("code: " + d["code"] if d["code"] else "\n".join(d["lines"]))[:3000]
+        except (ValueError, KeyError, TypeError):
+            pass
+    return {"version": read(CALDERA + "/VERSION"), "linked": linked, "login": text, "job": job("streampi-caldera.service")}
+
+
+def need_player(app):
+    if services()[app].get("group") == "plex" and conf()["PLEX"] == "off":
+        raise Refused("the Plex options are turned off")
+    if services()[app].get("player") == "caldera" and not os.path.exists(CALDERA + "/VERSION"):
+        raise Refused("Plexamp isn't installed yet; install it first")
+
+
+def job(unit):
+    d = dict(l.split("=", 1) for l in sh("systemctl", "show", unit, "-p", "ActiveState,Result,ExecMainStartTimestampMonotonic")[1].splitlines() if "=" in l)
+    if d.get("ActiveState") in ("active", "activating"):
+        return "running"
+    if d.get("Result") not in (None, "", "success"):
+        return "failed"
+    return "done" if d.get("ExecMainStartTimestampMonotonic", "0") != "0" else ""
+
+
+def last_update():
+    try:
+        return json.loads(read(LAST_UPDATE))
+    except ValueError:
+        return None
+
+
+def cmd_status():
+    c = conf()
+    svcs = services()
+    mem = dict(re.findall(r"^(\w+):\s+(\d+)", read("/proc/meminfo"), re.M))
+    disk = shutil.disk_usage("/")
+    temp = read("/sys/class/thermal/thermal_zone0/temp", "0")
+    code, title = as_player("playerctl", "metadata", "--format", "{{status}}|{{artist}}|{{title}}", timeout=5)
+    now = title.strip().split("|", 2) if code == 0 and title.count("|") >= 2 else ["", "", ""]
+    if current_app(c) == "plexamp":     # Caldera plays it, not Chrome
+        try:
+            p = json.loads(sh("curl", "-s", "-m", "4", "http://localhost:32501/state")[1])
+            now = [p["state"] if "title" in p else "", p.get("artist", ""), p.get("title", "")]
+        except (ValueError, KeyError, TypeError):
+            pass
+    return {
+        "conf": c, "current": current_app(c), "sites": SITES,
+        "apps": [{"id": k, "name": v["name"], "quality": v["quality"], "signedin": os.path.exists("%s/apps/%s/Default/Cookies" % (HOME, k))
+                  or os.path.exists("%s/apps/%s/Default/Network/Cookies" % (HOME, k))} for k, v in svcs.items() if v.get("group") != "plex" or c["PLEX"] == "on"],
+        "running": sh("systemctl", "is-active", "streampi.service")[1].strip(),
+        "now": {"status": now[0][:20], "artist": now[1][:200], "title": now[2][:200]},
+        "version": read(OPT + "/VERSION"), "chrome": chrome_version(), "host": os.uname().nodename,
+        "model": read("/proc/device-tree/model"), "temp": int(temp) // 1000 if temp.isdigit() else 0,
+        "memUsed": (int(mem.get("MemTotal", 0)) - int(mem.get("MemAvailable", 0))) // 1024, "memTotal": int(mem.get("MemTotal", 0)) // 1024,
+        "diskFree": disk.free, "diskTotal": disk.total, "uptime": int(float(read("/proc/uptime", "0").split()[0])),
+        "reboot": os.path.exists("/run/reboot-required"), "restartWanted": os.path.exists(RUN + "/restart-wanted"),
+        "updateJob": "running" if updating() else job("streampi-update.service"), "lastUpdate": last_update(), "packageJob": job("streampi-package.service"),
+        "plexamp": plexamp_state(),
+        "packageUrl": bool(re.search(r"^URL=https://\S+", read(UPDATE_CONF), re.M)),
+    }
+
+
+def cmd_set(*pairs):
+    """set [--save-only] KEY=VALUE...: check and save settings, then apply what changed."""
+    apply = pairs[:1] != ("--save-only",)
+    pairs = pairs if apply else pairs[1:]
+    c = conf()
+    old = dict(c)
+    for p in pairs:
+        k, _, v = p.partition("=")
+        if k not in SETTINGS or k in ("DAC", "BLUETOOTH", "PLEX"):
+            raise Refused("unknown setting: %s" % k[:40])
+        if not SETTINGS[k][1](v):
+            raise Refused("that isn't a valid value for %s" % k.lower().replace("_", " "))
+        if k == "APP":
+            need_player(v)
+        c[k] = v
+    changed = {k for k in c if c[k] != old[k]}
+    save(c)
+    if not apply:
+        return
+    if "AUTO_UPDATE" in changed:
+        for when, timer in (("night", "streampi-autoupdate.timer"), ("boot", "streampi-bootupdate.timer")):
+            sh("systemctl", "enable" if c["AUTO_UPDATE"] in (when, "both") else "disable", timer, check=True)
+        # only the night timer is started now: the boot one would run at once
+        sh("systemctl", "start" if c["AUTO_UPDATE"] in ("night", "both") else "stop", "streampi-autoupdate.timer", check=True)
+    if "APP" in changed and os.path.exists(RUN + "/app"):
+        os.unlink(RUN + "/app")
+    if changed & {"APP", "AMAZON_SITE", "ROTATE", "ZOOM", "MODE"}:
+        restart()
+    elif changed & {"MAX_VOLUME", "KNOB_STEP", "KNOB_PRESS"}:
+        env = read(RUN + "/session.env")
+        for k in ("MAX_VOLUME", "KNOB_STEP", "KNOB_PRESS"):
+            env = re.sub(r"(?m)^%s=.*$" % k, "%s='%s'" % (k, c[k]), env)
+        if env:
+            write(RUN + "/session.env", env + "\n")
+        if "MAX_VOLUME" in changed:
+            cmd_volume(volume())       # brings it under the new limit
+
+
+def cmd_switch(app):
+    """switch APP: open a service now without changing what opens at boot."""
+    if app not in services():
+        raise Refused("unknown service")
+    need_player(app)
+    write(RUN + "/app", app + "\n")
+    restart()
+
+
+def cmd_restart():
+    restart()
+
+
+def cmd_signout(app):
+    """signout APP|all: delete the saved sign-in, cookies and cache."""
+    if app != "all" and app not in services():
+        raise Refused("unknown service")
+    sh("systemctl", "stop", "streampi.service", timeout=120)
+    cmd_cleanup()
+    try:
+        # as the player's own account, so a link planted in its folder can't reach other files
+        for a in (services() if app == "all" else [app]):
+            sh("runuser", "-u", USER, "--", "rm", "-rf", "--", "%s/apps/%s" % (HOME, a), check=True)
+            if services()[a].get("player") == "caldera":
+                cmd_plexamp_unlink()
+    finally:
+        restart()
+
+
+def cmd_key(action):
+    if action not in ("playpause", "next", "previous", "mute"):
+        raise Refused("unknown key")
+    code, _ = as_player(OPT + "/bin/streampi-key", action, timeout=10)
+    if code:
+        raise Refused("nothing is playing yet; start a song on the screen first")
+
+
+def sinks():
+    code, dump = as_player("pw-dump", timeout=10)
+    if code:
+        raise Refused("the sound system isn't running; is the player on?")
+    try:
+        objs = json.loads(dump)
+    except ValueError:
+        raise Refused("the sound system gave an unexpected answer")
+    default = ""
+    found = []
+    for o in objs:
+        if o.get("type", "").endswith(":Metadata") and (o.get("props") or {}).get("metadata.name") == "default":
+            for m in o.get("metadata", []):
+                if m.get("key") == "default.audio.sink" and isinstance(m.get("value"), dict):
+                    default = m["value"].get("name", "")
+        p = (o.get("info") or {}).get("props") or {}
+        if p.get("media.class") == "Audio/Sink":
+            card = p.get("alsa.card_name") or p.get("node.description") or p.get("node.name", "")
+            nice = {"BossDAC": "Allo Boss DAC", "bcm2835 Headphones": "Headphone jack"}.get(card, card)
+            if "vc4" in card.lower():
+                nice = "HDMI"
+            if p.get("node.name", "").startswith("bluez"):
+                nice = "Bluetooth: " + (p.get("node.description") or "speaker")
+            found.append({"id": int(o["id"]), "node": p.get("node.name", ""), "name": nice})
+    for s in found:
+        s["default"] = s["node"] == default
+    return found
+
+
+def cmd_sound():
+    out = sinks()
+    _, v = as_player("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@")
+    m = re.search(r"Volume: ([\d.]+)", v)
+    rate = ""
+    for f in glob.glob("/proc/asound/card*/pcm*p/sub*/hw_params"):
+        h = dict(re.findall(r"^(format|rate): (\S+)", read(f), re.M))
+        if h:
+            rate = "%s Hz, %s" % (h.get("rate", "?"), h.get("format", "?"))
+    return {"outputs": out, "volume": round(float(m.group(1)) * 100) if m else 0, "muted": "MUTED" in v, "rate": rate}
+
+
+def cmd_output(node):
+    for s in sinks():
+        if s["node"] == node:
+            # it can be much louder than the last one: set its volume before switching
+            as_player("wpctl", "set-volume", str(s["id"]), "%d%%" % min(25, int(volume())), check=True)
+            cmd_volume(str(min(25, int(volume()))))
+            as_player("wpctl", "set-default", str(s["id"]), check=True)
+            return
+    raise Refused("that output is no longer there")
+
+
+def volume():
+    """The volume StreamPI keeps, as text."""
+    code, v = as_player(OPT + "/bin/streampi-key", "get", timeout=10)
+    return v.strip() if code == 0 and number(0, 100)(v.strip()) else "25"
+
+
+def cmd_volume(v):
+    if not number(0, 100)(v):
+        raise Refused("volume must be 0 to 100")
+    as_player(OPT + "/bin/streampi-key", "set", str(int(v)), check=True, timeout=10)
+
+
+def cmd_modes():
+    code, text = as_player("wlr-randr", timeout=10)
+    if code:
+        raise Refused("the screen isn't running; is the player on?")
+    modes = []
+    for w, h, hz, rest in re.findall(r"^\s+(\d+)x(\d+) px, ([\d.]+) Hz(.*)$", text, re.M):
+        modes.append({"mode": "%sx%s@%sHz" % (w, h, hz), "label": "%s×%s, %d Hz" % (w, h, round(float(hz))), "current": "current" in rest})
+    return {"output": text.split(" ")[0][:40], "modes": modes}
+
+
+def cmd_set_dac(dac):
+    """set-dac boss|katana|none: rewrite StreamPI's block in config.txt (needs a restart of the Pi)."""
+    if dac not in OVERLAYS:
+        raise Refused("unknown DAC")
+    cfg = "/boot/firmware/config.txt"
+    if not os.path.isfile(cfg):
+        raise Refused("no " + cfg)
+    text = read(cfg)
+    for name in ("streampi trial", "streampi"):
+        text = re.sub(r"\n?# >>> %s >>>\n.*?# <<< %s <<<" % (name, name), "", text, flags=re.S)
+    text = text.rstrip() + "\n"
+    # With a DAC, HDMI sound goes off as well: some small HDMI panels shimmer when the picture
+    # signal carries sound. "none" turns it back on.
+    vc4 = r"(?m)^(dtoverlay=vc4-kms-v3d[^\s#]*)"
+    text = re.sub(vc4, lambda m: re.sub(r",noaudio(?=,|$)", "", m.group(1)) + (",noaudio" if OVERLAYS[dac] else ""), text)
+    if OVERLAYS[dac]:
+        # The empty dtoverlay= matters: without it "audio=off" applies to the last overlay
+        # above (HDMI sound) and the headphone jack stays on.
+        text += "# >>> streampi >>>\n[all]\ndtoverlay=\ndtparam=audio=off\ndtoverlay=%s\n# <<< streampi <<<\n" % OVERLAYS[dac]
+    if text.strip() != read(cfg):
+        shutil.copyfile(cfg, cfg + ".streampi-bak")
+        write(cfg, text, 0o755)
+        write("/run/reboot-required", "")
+    c = conf()
+    c["DAC"] = dac
+    save(c)
+
+
+def mac(v):
+    if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", v):
+        raise Refused("not a Bluetooth address")
+    return v
+
+
+def bt(*argv, timeout=20):
+    return re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", sh(BTCTL, *argv, timeout=timeout)[1])
+
+
+def cmd_bluetooth():
+    if conf()["BLUETOOTH"] != "on":
+        return {"on": False, "devices": []}
+    if sh("systemctl", "is-active", "streampi-bt.service")[0]:
+        return {"on": True, "devices": [], "problem": "Bluetooth didn't start; see the logs for streampi-bt"}
+    devs = []
+    for addr, name in re.findall(r"^Device ((?:[0-9A-F]{2}:){5}[0-9A-F]{2}) (.*)$", bt("devices"), re.M)[:60]:
+        info = bt("info", addr)
+        yes = {k for k in ("Paired", "Connected") if re.search(r"^\s*%s: yes" % k, info, re.M)}
+        audio = re.search(r"Icon: audio|Audio Sink", info)
+        if "Paired" in yes or (audio and name.replace("-", ":") != addr):
+            devs.append({"mac": addr, "name": name[:80], "paired": "Paired" in yes, "connected": "Connected" in yes})
+    return {"on": True, "devices": sorted(devs, key=lambda d: (not d["connected"], not d["paired"], d["name"].lower()))}
+
+
+def cmd_bt_power(v):
+    if v not in ("on", "off"):
+        raise Refused("on or off")
+    c = conf()
+    c["BLUETOOTH"] = v
+    save(c)
+    sh("systemctl", "enable" if v == "on" else "disable", "--now", "streampi-bt.service", check=True)
+
+
+def cmd_bt_scan():
+    bt("--timeout", "12", "scan", "on", timeout=25)
+    bt("scan", "off")
+    return cmd_bluetooth()
+
+
+def cmd_bt_connect(addr):
+    """bt-connect MAC: pair if needed, connect and send the music there."""
+    mac(addr)
+    if "Paired: yes" not in bt("info", addr):
+        out = bt("--agent", "NoInputNoOutput", "--timeout", "30", "pair", addr, timeout=40)
+        if "Paired: yes" not in bt("info", addr):
+            raise Refused("pairing didn't work; put the speaker in pairing mode and try again" + (" (%s)" % out.strip().splitlines()[-1][:120] if out.strip() else ""))
+        bt("trust", addr)
+    bt("--timeout", "20", "connect", addr, timeout=30)
+    for _ in range(10):
+        for s in sinks():
+            if s["node"].startswith("bluez") and addr.replace(":", "_") in s["node"]:
+                return cmd_output(s["node"])
+        time.sleep(1)
+    raise Refused("it's paired, but no sound output appeared; turn the speaker off and on, then connect again")
+
+
+def cmd_bt_disconnect(addr):
+    bt("disconnect", mac(addr))
+
+
+def cmd_bt_remove(addr):
+    bt("remove", mac(addr))
+
+
+def cmd_update_check():
+    sh("apt-get", *APT, "update", timeout=600, check=True)
+    return {"updates": [{"name": n, "old": o, "new": v} for n, o, v in pending()]}
+
+
+def start_job(unit, *argv):
+    if job(unit) == "running" or (unit == "streampi-update.service" and updating()):
+        raise Refused("that is already running")
+    sh("systemctl", "reset-failed", unit)
+    sh("systemd-run", "--unit", unit, "--property=KillMode=mixed", "--property=TimeoutStopSec=30min", "--setenv=DEBIAN_FRONTEND=noninteractive", "--", *argv, check=True)
+
+
+def cmd_update_apply():
+    start_job("streampi-update.service", OPT + "/bin/streampi-helper", "autoupdate")
+
+
+def cmd_package_update():
+    """Download the package named in update.conf, check it and run its installer."""
+    m = re.search(r"^URL=(https://[A-Za-z0-9.-]+/[A-Za-z0-9._/~%-]+\.tar\.gz)$", read(UPDATE_CONF), re.M)
+    if not m:
+        raise Refused("no update address is set in " + UPDATE_CONF)
+    os.makedirs(STAGING, mode=0o700, exist_ok=True)
+    os.chmod(STAGING, 0o700)
+    for old in os.listdir(STAGING):
+        shutil.rmtree(os.path.join(STAGING, old), ignore_errors=True)
+    dest = tempfile.mkdtemp(dir=STAGING)
+    pkg = dest + "/package.tar.gz"
+    for url, path, limit in ((m.group(1) + ".sha256", pkg + ".sha256", 4096), (m.group(1), pkg, MAX_PACKAGE)):
+        fetch(url, path, limit)
+    unpack(pkg, read(pkg + ".sha256").split(" ")[0], dest)
+    start_job("streampi-package.service", "/bin/bash", dest + "/streampi/install.sh", "--update")
+
+
+def unpack(pkg, want, dest):
+    h = hashlib.sha256()
+    with open(pkg, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    if h.hexdigest() != want.lower():
+        raise Refused("the download doesn't match its checksum")
+    try:
+        with tarfile.open(pkg, "r:gz") as tf:
+            total = 0
+            for t in tf:
+                parts = t.name.split("/")
+                total += t.size
+                if parts[0] != "streampi" or ".." in parts or not (t.isreg() or t.isdir()) or total > 4 * MAX_PACKAGE:
+                    raise Refused("the package contains something unexpected: %s" % t.name[:100])
+        with tarfile.open(pkg, "r:gz") as tf:
+            tf.extractall(dest, filter="data")
+    except tarfile.TarError:
+        raise Refused("that isn't a StreamPI package")
+    if not os.path.isfile(dest + "/streampi/install.sh"):
+        raise Refused("that isn't a StreamPI package")
+
+
+def cmd_power(action):
+    if action not in ("reboot", "poweroff"):
+        raise Refused("reboot or poweroff")
+    if updating():
+        raise Refused("updates are being installed; wait until they finish, usually a few minutes")
+    sh("systemctl", action, check=True)
+
+
+def main(argv):
+    name = "cmd_" + (argv[0].replace("-", "_") if argv else "")
+    fn = globals().get(name)
+    if not re.fullmatch(r"cmd_[a-z_]+", name) or fn is None:
+        print("usage: streampi-helper COMMAND [ARGS]; commands: " + ", ".join(
+            sorted(k[4:].replace("_", "-") for k in globals() if k.startswith("cmd_"))), file=sys.stderr)
+        return 2
+    try:
+        if os.geteuid():
+            raise Refused("this needs administrative access")
+        os.makedirs(RUN, mode=0o755, exist_ok=True)
+        need = fn.__code__.co_argcount
+        if not fn.__code__.co_flags & 4 and len(argv) - 1 != need:
+            raise Refused("wrong number of values")
+        if name in ("cmd_set", "cmd_switch", "cmd_signout", "cmd_set_dac", "cmd_bt_power", "cmd_plex"):
+            lock = open(RUN + "/helper.lock", "w")      # one change at a time
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        result = fn(*argv[1:])
+        if name not in ("cmd_prepare", "cmd_cleanup", "cmd_firewall", "cmd_autoupdate", "cmd_plexamp_wait"):
+            print(json.dumps(result or {}))
+        return 0
+    except Refused as ex:
+        print(json.dumps({"error": str(ex)}))
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

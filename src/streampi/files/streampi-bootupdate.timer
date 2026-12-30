@@ -1,0 +1,9 @@
+[Unit]
+Description=StreamPI updates after every start
+
+[Timer]
+# lets the player open first
+OnBootSec=90s
+
+[Install]
+WantedBy=timers.target

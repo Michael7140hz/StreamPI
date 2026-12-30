@@ -1,0 +1,17 @@
+#!/bin/sh
+# Runs Caldera Music, which plays the music for the Plexamp screen and serves that screen on
+# port 32500. Until a Plex account is linked it asks for one; the web panel shows the code.
+set -u
+umask 077
+base=/opt/streampi-caldera
+dir=$HOME/config
+mkdir -p "$dir" "$HOME/cache"
+export LD_LIBRARY_PATH=$base/lib XDG_CACHE_HOME="$HOME/cache"
+linked() { python3 -I -c 'import json, sys; sys.exit(not json.load(open(sys.argv[1]))["plex"]["token"])' "$dir/preferences.json" 2>/dev/null; }
+if ! linked; then
+    # "script" gives it a terminal, without which it doesn't print the code; -f writes it down at once
+    script -qfec "$base/bin/caldera-music --config '$dir' --login --player-name StreamPI --device default" "$HOME/login.log" < /dev/null > /dev/null 2>&1
+    linked || { echo "no Plex account linked yet; asking again" >&2; sleep 3; exit 1; }
+    rm -f "$HOME/login.log"
+fi
+exec "$base/bin/caldera-music" --config "$dir" --device default

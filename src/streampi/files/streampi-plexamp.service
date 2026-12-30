@@ -1,0 +1,38 @@
+# Caldera Music for the Plexamp screen; started by streampi-helper only while Plexamp is open.
+# It is closed-source, so it is boxed in: it can't change itself, and can't see the sign-ins of
+# the other services or control the player's session (the helper adds the session paths, whose name
+# holds the account number).
+[Unit]
+Description=StreamPI Plexamp player (Caldera Music)
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=streampi
+SupplementaryGroups=audio
+Environment=HOME=/var/lib/streampi/caldera
+ExecStartPre=+/opt/streampi/bin/streampi-helper plexamp-wait
+ExecStart=/opt/streampi/bin/streampi-plexamp
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+# "-": the folder does not exist yet the first time; without it nothing here can start
+ReadWritePaths=-/var/lib/streampi/caldera
+InaccessiblePaths=-/home -/root -/var/lib/streampi/apps -/var/lib/streampi/chrome -/var/lib/streampi/.config -/var/lib/streampi/.local -/var/lib/streampi-staging -/etc/streampi
+PrivateTmp=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+UMask=0077

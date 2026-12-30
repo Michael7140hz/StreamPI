@@ -1,0 +1,194 @@
+#!/usr/bin/python3 -I
+"""The Plexamp screen on the touchscreen: linking code, "ready", then the song and its controls.
+
+Serves http://localhost:32501 to the player's own Chrome only. It asks Caldera Music
+(127.0.0.1:32500) what is playing over Plex's remote-control protocol, and the Plex server for
+the title and cover. The Plex token stays in here; the page never sees it.
+"""
+import html
+import http.server
+import ipaddress
+import json
+import os
+import re
+import threading
+import time
+import urllib.parse
+import urllib.request
+import xml.etree.ElementTree as ET
+
+DIR = "/var/lib/streampi/caldera"
+PLAYER = "http://127.0.0.1:32500"
+PAGE = "/opt/streampi/files/plexscreen.html"
+ACTIONS = {"play": "play", "pause": "pause", "next": "skipNext", "previous": "skipPrevious"}
+started = time.monotonic()
+lock = threading.Lock()
+song = {"key": None, "title": "", "artist": "", "album": "", "art": None, "at": 0.0}
+direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def read(path, tail=None):
+    try:
+        with open(path, "rb") as f:
+            data = f.read(1 << 20)
+        return data[-tail:].decode("utf-8", "replace") if tail else data.decode("utf-8", "replace")
+    except OSError:
+        return ""
+
+
+def token():
+    try:
+        return json.loads(read(DIR + "/config/preferences.json"))["plex"]["token"] or ""
+    except (ValueError, KeyError, TypeError):
+        return ""
+
+
+def ask(path, **query):
+    query.update(type="music", commandID=str(int(time.time())))
+    req = urllib.request.Request("%s/player/%s?%s" % (PLAYER, path, urllib.parse.urlencode(query)),
+                                 headers={"X-Plex-Client-Identifier": "streampi-screen", "X-Plex-Device-Name": "StreamPI screen"})
+    with direct.open(req, timeout=3) as r:
+        return r.read(1 << 20)
+
+
+def server(t):
+    """The Plex server named in the timeline, if it is one the token may be sent to."""
+    host, port, scheme = t.get("address", ""), t.get("port", "32400"), t.get("protocol", "http")
+    if scheme not in ("http", "https") or not re.fullmatch(r"[0-9]{1,5}", port):
+        return None
+    if not (scheme == "https" and re.fullmatch(r"[a-z0-9.-]+\.plex\.direct", host)):
+        try:
+            if not ipaddress.ip_address(host).is_private:
+                return None
+        except ValueError:
+            return None
+    return "%s://%s:%s" % (scheme, host, port)
+
+
+def fetch(base, path, tok, limit):
+    if not path.startswith("/") or path.startswith("//"):
+        raise ValueError("odd path")
+    req = urllib.request.Request(base + path, headers={"X-Plex-Token": tok, "Accept": "application/xml, image/*"})
+    with direct.open(req, timeout=5) as r:
+        return r.read(limit), r.headers.get_content_type()
+
+
+def look_up(t):
+    """Title, artist and cover of the song in the timeline; empty when the server can't be asked."""
+    key = t.get("key") or ""
+    with lock:
+        if song["key"] == key and (song["title"] or time.monotonic() - song["at"] < 15):
+            return
+        song.update(key=key, title=t.get("title", ""), artist=t.get("grandparentTitle", ""), album=t.get("parentTitle", ""),
+                    art=None, at=time.monotonic())
+    base, tok = server(t), t.get("token") or token()
+    if not (base and tok and key):
+        return
+    try:
+        item = ET.fromstring(fetch(base, key, tok, 1 << 20)[0]).find("*")
+        new = {"title": item.get("title", ""), "artist": item.get("originalTitle") or item.get("grandparentTitle", ""), "album": item.get("parentTitle", "")}
+        thumb = item.get("thumb") or item.get("parentThumb")
+        if thumb:
+            data, kind = fetch(base, thumb, tok, 8 << 20)
+            if kind in ("image/jpeg", "image/png", "image/webp"):
+                new["art"] = (kind, data)
+        with lock:
+            if song["key"] == key:
+                song.update(new)
+    except (OSError, ValueError, AttributeError, ET.ParseError):
+        pass
+
+
+BLOCKS = re.compile("[\u2580-\u259f]")      # the characters QR codes are drawn with
+
+
+def sign_in(text):
+    """What Caldera printed: the code, the QR code's lines and, when no code is recognised, all of it."""
+    text = re.sub(r"\x1b\][^\x07\x1b]*(\x07|\x1b\\)|\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b[@-_]", "", text).replace("\b", "")
+    lines = [l.rstrip()[:160] for l in text.splitlines() if not l.startswith(("Script ", "Skript "))]
+    qr = [l for l in lines if BLOCKS.search(l)]
+    words = [l for l in lines if not BLOCKS.search(l)]
+    found = ""
+    for l in words:         # the last one counts: a new code replaces the old
+        alone = re.fullmatch(r"[^A-Za-z0-9]*([A-Z0-9])[^A-Za-z0-9]*([A-Z0-9])[^A-Za-z0-9]*([A-Z0-9])[^A-Za-z0-9]*([A-Z0-9])[^A-Za-z0-9]*", l)
+        named = re.search(r"\b(?i:code|pin)\b(?:\s*[:=]\s*[^A-Za-z0-9]*|\s+(?:is\s+)?[^A-Za-z0-9]*(?=[A-Z0-9 -]{4}))([A-Za-z0-9](?:[ -]?[A-Za-z0-9]){3})(?![A-Za-z0-9])", l)
+        link = re.search(r"plex\.tv/link\S*?[/=]([A-Za-z0-9]{4})(?![A-Za-z0-9])", l)
+        if alone:
+            found = "".join(alone.groups())
+        elif named or link:
+            found = re.sub(r"[ -]", "", (named or link).group(1)).upper()
+    if not found:
+        loose = {w for l in words for w in re.findall(r"(?<![A-Za-z0-9/.])[A-Z0-9]{4}(?![A-Za-z0-9])", l)} - {"HTTP", "PLEX", "CODE", "LINK", "ALSA", "INFO", "WARN", "2026", "2027"}
+        found = loose.pop() if len(loose) == 1 else ""
+    return {"code": found, "qr": qr[:60], "lines": [] if found else [l for l in words if l.strip()][-25:]}
+
+
+def state():
+    if not token():
+        return {"state": "link", **sign_in(read(DIR + "/login.log", 200000))}
+    try:
+        lines = [dict(e.attrib) for e in ET.fromstring(ask("timeline/poll", wait="0")).iter("Timeline") if e.get("type") == "music"]
+    except urllib.request.HTTPError:
+        lines = []
+    except (OSError, ValueError, ET.ParseError):
+        return {"state": "starting" if time.monotonic() - started < 90 else "down"}
+    t = lines[0] if lines else {}
+    if t.get("state") not in ("playing", "paused", "buffering"):
+        return {"state": "ready"}
+    threading.Thread(target=look_up, args=(t,), daemon=True).start()
+    num = lambda k: int(t[k]) if re.fullmatch(r"[0-9]{1,9}", t.get(k, "")) else 0
+    with lock:
+        return {"state": t["state"], "title": song["title"], "artist": song["artist"], "album": song["album"],
+                "art": urllib.parse.quote(song["key"] or "", safe="") if song["art"] else "", "time": num("time"), "duration": num("duration")}
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version, sys_version = "StreamPI", ""
+
+    def reply(self, status, kind, body):
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def ours(self):     # no other web page may talk to this one
+        if self.headers.get("Host") == "localhost:32501":
+            return True
+        self.reply(403, "text/plain", b"no")
+        return False
+
+    def do_GET(self):
+        if not self.ours():
+            return
+        path = self.path.split("?")[0]
+        if path == "/":
+            self.reply(200, "text/html; charset=utf-8", read(PAGE).replace("@HOST@", html.escape(os.uname().nodename)).encode())
+        elif path == "/state":
+            self.reply(200, "application/json", json.dumps(state()).encode())
+        elif path == "/art" and song["art"]:
+            self.reply(200, *song["art"])
+        else:
+            self.reply(404, "text/plain", b"nothing here")
+
+    def do_POST(self):
+        if not self.ours():
+            return
+        action = ACTIONS.get(self.path.lstrip("/"))
+        if not action or self.headers.get("X-StreamPI") != "1":
+            return self.reply(403, "text/plain", b"no")
+        try:
+            ask("playback/" + action)
+            self.reply(200, "application/json", b"{}")
+        except (OSError, ValueError):
+            self.reply(502, "text/plain", b"the player didn't answer")
+
+    def log_message(self, *args):
+        pass
+
+
+if __name__ == "__main__":
+    http.server.ThreadingHTTPServer(("127.0.0.1", 32501), Handler).serve_forever()
