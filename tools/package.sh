@@ -12,7 +12,7 @@ cp README.md CHANGELOG.md LICENSE "$tmp/streampi/"
 find "$tmp" -name __pycache__ -prune -exec rm -rf {} +
 find "$tmp/streampi" -type d -exec chmod 755 {} +
 find "$tmp/streampi" -type f -exec chmod 644 {} +
-chmod 755 "$tmp"/streampi/*.sh "$tmp"/streampi/bin/* "$tmp"/streampi/bt/{bluetoothd,bluetoothctl,bt-radio} "$tmp/streampi/files/90-streampi-firewall"
+chmod 755 "$tmp"/streampi/*.sh "$tmp"/streampi/bin/* "$tmp/streampi/bt/bluetoothd" "$tmp/streampi/files/90-streampi-firewall"
 mkdir -p release
 tar -C "$tmp" --owner=0 --group=0 --numeric-owner --sort=name --mtime="$day 00:00:00Z" -cf - streampi | gzip -9n > release/streampi-prebuilt.tar.gz
 (cd release && sha256sum streampi-prebuilt.tar.gz > streampi-prebuilt.tar.gz.sha256)

@@ -1,123 +1,138 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>StreamPI</title>
-    <link rel="stylesheet" href="streampi.css">
-    <script src="../base1/cockpit.js"></script>
-    <script src="streampi.js" defer></script>
+<meta charset="utf-8">
+<title>StreamPI</title>
+<meta name="viewport" content="width=device-width">
+<link rel="stylesheet" href="streampi.css">
+<script src="../base1/cockpit.js"></script>
+<script src="streampi.js" defer></script>
 </head>
 <body>
-<div class="app">
-    <header class="top">
-        <span class="brand">streampi</span><span class="host" id="host"></span>
-        <span class="admin-hint" id="admin-hint" hidden>limited access: turn on administrative access at the top of the page to use these settings</span>
-    </header>
-    <nav class="pivots" role="tablist" aria-label="StreamPI sections">
-        <button role="tab" id="tab-player" aria-controls="player" aria-selected="true">player</button>
-        <button role="tab" id="tab-sound" aria-controls="sound" aria-selected="false">sound</button>
-        <button role="tab" id="tab-bluetooth" aria-controls="bluetooth" aria-selected="false">bluetooth</button>
-        <button role="tab" id="tab-screen" aria-controls="screen" aria-selected="false">screen</button>
-        <button role="tab" id="tab-updates" aria-controls="updates" aria-selected="false">updates</button>
-        <button role="tab" id="tab-system" aria-controls="system" aria-selected="false">system</button>
-    </nav>
-    <p class="status" id="msg" role="status" aria-live="polite"></p>
-    <div class="card" id="reboot-card" hidden><div class="card-row"><span>restart the pi to finish applying changes</span><button class="btn small" data-power="reboot">restart now</button></div></div>
+<div class="page">
+<header class="masthead">
+    <h1>StreamPI</h1><span id="host"></span>
+    <p class="status bad" id="admin-hint" hidden>Limited access. Turn on administrative access at the top of the page to use these settings.</p>
+</header>
+<nav class="tabs" role="tablist" aria-label="Settings">
+    <button id="tab-player" role="tab" aria-selected="true" aria-controls="player">Player</button>
+    <button id="tab-sound" role="tab" aria-selected="false" aria-controls="sound">Sound</button>
+    <button id="tab-bluetooth" role="tab" aria-selected="false" aria-controls="bluetooth">Bluetooth</button>
+    <button id="tab-screen" role="tab" aria-selected="false" aria-controls="screen">Screen</button>
+    <button id="tab-updates" role="tab" aria-selected="false" aria-controls="updates">Updates</button>
+    <button id="tab-system" role="tab" aria-selected="false" aria-controls="system">System</button>
+</nav>
+<p class="status" id="msg" role="status"></p>
+<div class="card bar" id="reboot-card" hidden>Restart the Pi to finish applying changes.<button class="btn small" data-power="reboot">Restart now</button></div>
 
-    <main>
-        <section id="player" role="tabpanel" aria-labelledby="tab-player">
-            <p class="now" id="now"></p>
-            <p class="note" id="now-app"></p>
-            <div class="actions">
-                <button class="btn" data-key="previous">previous</button>
-                <button class="btn primary" data-key="playpause">play / pause</button>
-                <button class="btn" data-key="next">next</button>
-            </div>
-            <h2>on boot</h2>
-            <p class="note">the service that opens when the pi starts. picking one also opens it now.</p>
-            <div class="choices apps" id="apps" role="radiogroup" aria-label="Service opened on boot"></div>
-            <div class="card" id="plexamp-card" hidden>
-                <p id="plexamp-text"></p>
-                <pre id="plexamp-login" hidden></pre>
-                <div class="actions"><button class="btn small ghost danger" id="plexamp-unlink">use another plex account</button></div>
-            </div>
-            <h2>just this once</h2>
-            <p class="note">open another service until the pi restarts, without changing what starts on boot.</p>
-            <div class="actions"><select id="once" aria-label="Service to open now"></select><button class="btn" id="once-go">open now</button></div>
-            <label class="field">amazon music country<select id="site"></select></label>
-            <label class="field">plex choices<select id="plex"><option value="on">shown</option><option value="off">removed</option></select></label>
-            <h2>trouble?</h2>
-            <div class="actions">
-                <button class="btn" id="restart">restart player</button>
-                <button class="btn danger" id="signout">sign out…</button>
-            </div>
-            <p class="note">restart the player if a sign-in window gets stuck. signing out deletes that service's saved sign-in from the pi.</p>
-        </section>
+<main>
+<section id="player" role="tabpanel" aria-labelledby="tab-player">
+    <p class="now" id="now"></p>
+    <p class="note" id="now-app"></p>
+    <div class="actions">
+        <button class="btn" data-key="previous">Previous</button>
+        <button class="btn primary" data-key="playpause">Play / pause</button>
+        <button class="btn" data-key="next">Next</button>
+    </div>
 
-        <section id="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
-            <h2>volume</h2>
-            <div class="range"><input type="range" id="volume" min="0" max="100" aria-label="Volume"><output id="volume-out"></output></div>
-            <button class="btn small ghost" id="mute">mute</button>
-            <h2>output</h2>
-            <div class="choices" id="outputs" role="radiogroup" aria-label="Sound output"></div>
-            <p class="note" id="rate"></p>
-            <h2>volume limit</h2>
-            <p class="note">the knob and this page never go above this, so the speakers can't be blasted by accident.</p>
-            <div class="range"><input type="range" id="max" min="5" max="100" step="5" aria-label="Volume limit"><output id="max-out"></output></div>
-            <h2>knob</h2>
-            <label class="field">pressing the knob<select id="knob-press"><option value="playpause">plays and pauses</option><option value="mute">mutes</option></select></label>
-            <label class="field">volume change per click<select id="knob-step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select></label>
-            <h2>dac hat</h2>
-            <label class="field">board on the pi<select id="dac"><option value="none">none, or a usb dac</option><option value="boss">allo boss</option><option value="katana">allo katana</option></select></label>
-            <p class="note">changing the board needs a restart of the pi.</p>
-        </section>
+    <h2>Opens on boot</h2>
+    <p class="note">The service that opens when the Pi starts. Choosing one also opens it now.</p>
+    <div class="choices apps" id="apps" role="radiogroup" aria-label="Service opened on boot"></div>
+    <div class="card" id="plexamp-card" hidden>
+        <p id="plexamp-text"></p>
+        <pre id="plexamp-login" hidden></pre>
+        <button class="btn small danger" id="plexamp-unlink">Use another Plex account</button>
+    </div>
 
-        <section id="bluetooth" role="tabpanel" aria-labelledby="tab-bluetooth" hidden>
-            <p class="lead">play through bluetooth headphones or a speaker.</p>
-            <div class="actions"><button class="btn primary" id="bt-power"></button><button class="btn" id="bt-scan">look for devices</button></div>
-            <p class="note" id="bt-note"></p>
-            <ul class="devs" id="bt-list"></ul>
-        </section>
+    <h2>Just this once</h2>
+    <p class="note">Open another service until the Pi restarts, without changing what opens on boot.</p>
+    <div class="actions"><select id="once" aria-label="Service to open now"></select><button class="btn" id="once-go">Open now</button></div>
 
-        <section id="screen" role="tabpanel" aria-labelledby="tab-screen" hidden>
-            <p class="note">the player reopens for a few seconds after each change here.</p>
-            <label class="field">rotation<select id="rotate"><option value="0">landscape</option><option value="90">portrait, 90°</option><option value="180">landscape, upside down</option><option value="270">portrait, 270°</option></select></label>
-            <label class="field">size of buttons and text<select id="zoom"></select></label>
-            <label class="field">screen resolution<select id="mode"></select></label>
-            <p class="note" id="mode-note"></p>
-        </section>
+    <h2>Options</h2>
+    <label class="field"><span>Amazon Music country</span><select id="site"></select></label>
+    <label class="field"><span>Plex choices</span><select id="plex"><option value="on">Shown</option><option value="off">Removed</option></select></label>
 
-        <section id="updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
-            <p class="lead" id="chrome-line"></p>
-            <div class="actions"><button class="btn" id="up-check">check for updates</button><button class="btn primary" id="up-apply">install updates</button></div>
-            <p class="status" id="up-status"></p>
-            <ul class="devs" id="up-list"></ul>
-            <h2>automatic updates and security check</h2>
-            <label class="field">run them<select id="auto"><option value="both">at every start and every night</option><option value="boot">at every start</option><option value="night">every night around 4 am</option><option value="off">never</option></select></label>
-            <p class="note">at a start they begin after about a minute and a half, in the background. if you switch the pi off between uses, keep "at every start" on. a new chrome is used from the next start.</p>
-            <p class="note">shut the pi down from the system page rather than pulling the plug, especially while updates are installing.</p>
-            <h2>last security check</h2>
-            <p class="status" id="last-run"></p>
-            <ul class="devs" id="checks"></ul>
-            <h2>streampi itself</h2>
-            <p class="note" id="pkg-note"></p>
-            <button class="btn" id="pkg-update">get the latest version</button>
-        </section>
+    <h2>Something stuck?</h2>
+    <p class="note">Restart the player if a sign-in window gets stuck. Signing out deletes a service's saved sign-in from the Pi.</p>
+    <div class="actions"><button class="btn" id="restart">Restart player</button><button class="btn danger" id="signout">Sign out…</button></div>
+</section>
 
-        <section id="system" role="tabpanel" aria-labelledby="tab-system" hidden>
-            <div class="stats" id="stats"></div>
-            <h2>power</h2>
-            <div class="actions"><button class="btn" data-power="reboot">restart pi</button><button class="btn danger" data-power="poweroff">shut down</button></div>
-            <p class="note">logs, services, networking and a terminal are in cockpit's own menu.</p>
-        </section>
-    </main>
+<section id="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
+    <h2>Volume</h2>
+    <div class="range"><input type="range" id="volume" min="0" max="100" aria-label="Volume"><output id="volume-out"></output></div>
+    <button class="btn small" id="mute">Mute</button>
+
+    <h2>Output</h2>
+    <div class="choices" id="outputs" role="radiogroup" aria-label="Sound output"></div>
+    <p class="note" id="rate"></p>
+
+    <h2>Volume limit</h2>
+    <p class="note">The knob and this page never go above this, so the speakers can't be blasted by accident.</p>
+    <div class="range"><input type="range" id="max" min="5" max="100" step="5" aria-label="Volume limit"><output id="max-out"></output></div>
+
+    <h2>Knob</h2>
+    <label class="field"><span>Pressing it</span><select id="knob-press"><option value="playpause">Plays and pauses</option><option value="mute">Mutes</option></select></label>
+    <label class="field"><span>Volume change per click</span><select id="knob-step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select></label>
+
+    <h2>DAC HAT</h2>
+    <label class="field"><span>Board on the Pi</span><select id="dac"><option value="none">None, or a USB DAC</option><option value="boss">Allo Boss</option><option value="katana">Allo Katana</option></select></label>
+    <p class="note">Changing the board needs a restart of the Pi.</p>
+</section>
+
+<section id="bluetooth" role="tabpanel" aria-labelledby="tab-bluetooth" hidden>
+    <h2>Speakers and headphones</h2>
+    <p class="note" id="bt-note"></p>
+    <div class="actions"><button class="btn primary" id="bt-power"></button><button class="btn" id="bt-scan">Look for devices</button></div>
+    <ul class="rows" id="bt-list"></ul>
+</section>
+
+<section id="screen" role="tabpanel" aria-labelledby="tab-screen" hidden>
+    <h2>Touchscreen</h2>
+    <p class="note">The player reopens for a few seconds after each change here.</p>
+    <label class="field"><span>Rotation</span><select id="rotate"><option value="0">Landscape</option><option value="90">Portrait, 90°</option><option value="180">Landscape, upside down</option><option value="270">Portrait, 270°</option></select></label>
+    <label class="field"><span>Size of buttons and text</span><select id="zoom"></select></label>
+    <label class="field"><span>Resolution</span><select id="mode"></select></label>
+    <p class="note" id="mode-note"></p>
+</section>
+
+<section id="updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
+    <h2>Chrome and Raspberry Pi OS</h2>
+    <p class="note" id="chrome-line"></p>
+    <div class="actions"><button class="btn" id="up-check">Check for updates</button><button class="btn primary" id="up-apply">Install updates</button></div>
+    <p class="status" id="up-status"></p>
+    <ul class="rows" id="up-list"></ul>
+
+    <h2>Automatic updates and security check</h2>
+    <label class="field"><span>Run them</span><select id="auto"><option value="both">At every start and every night</option><option value="boot">At every start</option><option value="night">Every night around 4 am</option><option value="off">Never</option></select></label>
+    <p class="note">At a start they begin after about a minute and a half, in the background. If you switch the Pi off between uses, keep “At every start” on. A new Chrome is used from the next start.</p>
+    <p class="note">Shut the Pi down from the System tab instead of pulling the plug, above all while updates are installing.</p>
+
+    <h2>Last security check</h2>
+    <p class="status" id="last-run"></p>
+    <ul class="rows" id="checks"></ul>
+
+    <h2>StreamPI itself</h2>
+    <p class="note" id="pkg-note"></p>
+    <button class="btn" id="pkg-update">Get the latest version</button>
+</section>
+
+<section id="system" role="tabpanel" aria-labelledby="tab-system" hidden>
+    <h2>This Pi</h2>
+    <div class="stats" id="device-facts"></div>
+    <h2>Power</h2>
+    <div class="actions"><button class="btn" data-power="reboot">Restart Pi</button><button class="btn danger" data-power="poweroff">Shut down</button></div>
+    <p class="note">Logs, services, networking and a terminal are in Cockpit's own menu.</p>
+</section>
+</main>
 </div>
-<dialog id="dialog" aria-labelledby="dialog-title">
-    <form method="dialog" class="dialog">
-        <h3 id="dialog-title"></h3><p id="dialog-text"></p><select id="dialog-select" aria-label="Choose" hidden></select>
-        <div class="actions"><button class="btn primary" value="ok" id="dialog-ok">ok</button><button class="btn ghost" value="cancel">cancel</button></div>
-    </form>
+
+<dialog id="dialog" aria-labelledby="ask-title">
+<form method="dialog">
+    <h3 id="ask-title"></h3>
+    <p id="dialog-text"></p>
+    <select id="dialog-select" aria-label="Choose" hidden></select>
+    <div class="actions"><button class="btn primary" id="ask-yes" value="ok">OK</button><button class="btn" value="cancel">Cancel</button></div>
+</form>
 </dialog>
 </body>
 </html>

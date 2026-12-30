@@ -1,18 +1,21 @@
-# StreamPI 0.4.2: software bill of materials
+# StreamPI 0.5.0: software bill of materials
 
 Written by `tools/sbom.py`; edit that file, not this one. `sbom.spdx.json` is the same list for tools (SPDX 2.3).
 
-StreamPI's own code is GPL-3.0-or-later. The licence texts of the bundled Bluetooth parts are in `src/streampi/bt/licenses/`, the fonts' in `src/streampi/cockpit/fonts/OFL.txt`.
+StreamPI's own code is GPL-3.0-or-later. BlueZ's licence texts are in `src/streampi/bt/licenses/`.
 
 ## Security review (2026-12-30)
 
-Taken from Debian's security tracker and FunePI's SBOM. It goes out of date quickly: check again before each release.
+Taken from Debian's security tracker. It goes out of date quickly: check again before each release.
 
 | Part | CVE | Status | Why, and what limits it |
 | --- | --- | --- | --- |
-| Bundled BlueZ | CVE-2026-159594, CVE-2026-159595, CVE-2026-156494 | Open | Debian lists them as unfixed even in 5.88. CVE-2026-156494 can be triggered from Bluetooth range. Bluetooth is off until turned on, the service is sandboxed, and the Pi is never discoverable. |
-| Bundled BlueZ | CVE-2026-80186, -80185, -75032, -85218, -19774 | Fixed | Fixed in 5.87 or by the 28 patches, according to FunePI's review. Debian trixie's own 5.82 still has them, which is why it isn't used. |
-| Bundled BlueZ | CVE-2023-44431, -51580, -51589, -51592, -51594, -51596 | Disputed | Debian lists them as unfixed in every version. FunePI's review says -44431, -51580 and -51589 were fixed before 5.87. It does not cover -51592. The phone book and OBEX ones (-51594, -51596) are in obexd, which is not included here. |
+| Bundled BlueZ | CVE-2026-156494; CVE-2023-44431, -51580, -51589, -51592 | Not included | All are in AVRCP, which is left out of this build. Debian lists them as unfixed in 5.88. CVE-2026-156494 can be used from Bluetooth range. |
+| Bundled BlueZ | CVE-2023-51594, -51596 | Not included | In obexd, which StreamPI doesn't ship or start. |
+| Bundled BlueZ | CVE-2026-159594 | Open | In signed writes of Bluetooth Low Energy, which StreamPI doesn't use: the radio is set to classic Bluetooth only. |
+| Bundled BlueZ | CVE-2026-159595 | Open | In writing out service records. No fix yet. Bluetooth is off until turned on, sandboxed and never discoverable. |
+| Bundled BlueZ | CVE-2026-19774, -75032, -80185, -80186, -85218, -105460 | Fixed | Debian lists them as fixed in 5.88, and the official source has the fixes. Its trixie version, 5.82, still has them, which is why it isn't used. |
+| Bundled BlueZ | No CVE known: use-after-free in AVDTP | Open | In the audio part, when a connection drops. Fixed after 5.88 in BlueZ commit 43de1efcb; will come with the next release. Only pair devices you trust. |
 | Cockpit | CVE-2026-155129, CVE-2026-158778, CVE-2026-155065 | Open | No fix in Debian yet, including 375. The page is reachable from the home network only. Logging in to other machines, which -155129 needs, is off. -158778 needs a signed-in user. |
 | Cockpit | CVE-2026-91142, -91147 to -91151, -125672 | Avoided | Open in trixie's own 337; the reason StreamPI uses trixie-backports. |
 | PipeWire | CVE-2026-14330, CVE-2026-5674 | Not reachable | Both are in the PulseAudio service, which isn't installed. Unfixed in trixie. |
@@ -20,30 +23,15 @@ Taken from Debian's security tracker and FunePI's SBOM. It goes out of date quic
 | PipeWire | CVE-2026-133004 | Open | Debian rates it minor and gives no details. Unfixed in trixie. |
 | Google Chrome | CVE-2026-125350 | Fixed | Used in attacks; fixed in 157.0.8103.50. New Chrome flaws appear all the time, so keep automatic updates on. |
 
-**Updates.** apt parts are updated by StreamPI's update runs (every start and every night by default). The bundled parts below are not: they change only with a new StreamPI package.
+**Updates.** apt parts are updated by StreamPI's update runs (every start and every night by default). The bundled bluetoothd is not: it changes only with a new StreamPI package.
 
 ## In the package
 
-Built by [FunePI](https://github.com/Michael7140hz/FunePI), which has the patches, sources and build steps.
-
-| Part | Version | Licence | Source SHA-256 | Notes |
+| Part | Version | Licence | Source commit | Notes |
 | --- | --- | --- | --- | --- |
-| [BlueZ (bluetoothd, bluetoothctl; 28 upstream security patches)](https://www.kernel.org/pub/linux/bluetooth/bluez-5.87.tar.xz) | 5.87 | GPL-2.0-or-later | `26bdcf2cebd7310c…` | See the CVE review. |
-| [GLib](https://download.gnome.org/sources/glib/2.88/glib-2.88.4.tar.xz) | 2.88.4 | LGPL-2.1-or-later | `25fd169f3b2f91fe…` | Part of the Bluetooth build. |
-| [PCRE2](https://github.com/PCRE2Project/pcre2) | 10.49 | BSD-3-Clause | see FunePI | Used by GLib. |
-| [libffi](https://github.com/libffi/libffi) | 3.8.0 | MIT | see FunePI | Used by GLib. |
-| [D-Bus library](https://dbus.freedesktop.org/releases/dbus/dbus-1.16.2.tar.xz) | 1.16.2 | AFL-2.1 OR GPL-2.0-or-later | `0ba2a1a4b16afe7b…` | Part of the Bluetooth build. |
-| [Expat](https://github.com/libexpat/libexpat) | 2.9.0 | MIT | `1e6371862cc31999…` | Part of the Bluetooth build. |
-| [SBC](https://www.kernel.org/pub/linux/bluetooth/sbc-2.2.tar.xz) | 2.2 | LGPL-2.1-or-later | `a1ada76ef35e5af9…` | Part of the Bluetooth build. |
-| [GNU Readline](https://ftp.gnu.org/gnu/readline/readline-8.3.tar.gz) | 8.3 | GPL-3.0-or-later | see FunePI | bluetoothctl only. |
-| [ncurses](https://ftp.gnu.org/gnu/ncurses/ncurses-6.6.tar.gz) | 6.6 | X11 | see FunePI | bluetoothctl only. |
-| [GNU C library (static)](https://packages.ubuntu.com/noble/libc6-dev) | 2.39 | LGPL-2.1-or-later | see FunePI | Gets no apt updates. FunePI's review found its 2026 flaws are in the DNS resolver and dynamic loader, which these programs don't use. |
-| [Selawik fonts](https://github.com/microsoft/Selawik) | 1.01 | OFL-1.1 | `3f62c51e05e3…` | Used by the settings page. |
+| [BlueZ (bluetoothd only)](https://github.com/bluez/bluez) | 5.88 | GPL-2.0-or-later AND LGPL-2.1-or-later | `34b6f8e0e998728ce9e8e64e280d9d390c511804` | Unmodified, built by `tools/build-bluez.sh` without AVRCP and other unneeded parts. Uses Debian's GLib and D-Bus libraries. |
 
-| File | SHA-256 |
-| --- | --- |
-| `bt/bluetoothd` | `bc79171260182272b298929775fee1ba89254863ae00f8e2046a81aa244a3837` |
-| `bt/bluetoothctl` | `e017f05b2d8b27fb6ba6e171c980163620248e834d3b38cb777ad2a9ed40189c` |
+SHA-256 of `bt/bluetoothd`: `415e36a23ebbaa7ea1ded9a45d54f6b44f4df55efc21a247b61770856d544975`
 
 ## Installed by apt
 
@@ -59,9 +47,10 @@ Built by [FunePI](https://github.com/Michael7140hz/FunePI), which has the patche
 | [PipeWire (pipewire-alsa, libspa-0.2-bluetooth)](https://packages.debian.org/trixie/pipewire) | trixie | MIT | See the CVE review. pipewire-pulse is left out on purpose. |
 | [WirePlumber](https://packages.debian.org/trixie/wireplumber) | trixie | MIT | Sound routing. |
 | [RealtimeKit](https://packages.debian.org/trixie/rtkit) | trixie | GPL-3.0-or-later | Audio priority. |
-| [BlueZ package](https://packages.debian.org/trixie/bluez) | trixie | GPL-2.0-or-later | For its D-Bus rules only; its service is masked and never runs. |
+| [BlueZ package](https://packages.debian.org/trixie/bluez) | trixie | GPL-2.0-or-later | For bluetoothctl and its D-Bus rules. Its own bluetoothd is masked and never runs. |
+| [GLib, D-Bus library](https://packages.debian.org/trixie/libglib2.0-0t64) | trixie | LGPL-2.1-or-later AND (AFL-2.1 OR GPL-2.0-or-later) | Used by the bundled bluetoothd. |
 | [nftables](https://packages.debian.org/trixie/nftables) | trixie | GPL-2.0-only | Firewall. |
-| [curl, gpg, python3, sudo, procps, kbd, alsa-utils, dbus-user-session, dconf, GSettings schemas, GLib tools, Debian keyring, CA certificates](https://packages.debian.org/trixie/) | trixie | NOASSERTION | Standard Debian packages. |
+| [curl, gpg, python3, sudo, procps, kbd, rfkill, kmod, alsa-utils, dbus-user-session, dconf, GSettings schemas, GLib tools, Debian keyring, CA certificates](https://packages.debian.org/trixie/) | trixie | NOASSERTION | Standard Debian packages. |
 | [Noto fonts (core, CJK)](https://packages.debian.org/trixie/fonts-noto-core) | trixie | OFL-1.1 | Fonts for web pages. |
 
 ## Downloaded only on request

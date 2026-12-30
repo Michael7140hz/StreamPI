@@ -36,16 +36,17 @@ case $dac in '' | boss | katana | none) ;; *) die "--dac must be boss, katana or
 [[ $(dpkg --print-architecture) == arm64 ]] || die "needs 64-bit Raspberry Pi OS (arm64)"
 # shellcheck source=/dev/null
 [[ $(. /etc/os-release; echo "${VERSION_CODENAME:-}") == trixie ]] || die "needs Raspberry Pi OS based on Debian 13 (trixie)"
-[[ ! -e /etc/systemd/system/funeos.service ]] || die "FunePI is installed on this card; use another one"
+other=$(grep -lsE '^TTYPath=/dev/tty7' /etc/systemd/system/*.service | grep -v '/streampi.service$' | head -n1 || true)
+[[ -z $other ]] || die "another full-screen program is set up on this card ($(basename "$other")); use another card"
 free=$(df --output=avail -m / | tail -n1)
 ((free > 1500)) || die "only $free MB free on the SD card; at least 1500 MB is needed"
 
 echo "install: packages (several minutes)"
 apt-get update
-# no pipewire-pulse, as in FunePI: Chrome plays through PipeWire's ALSA device instead
+# no pipewire-pulse, which has open flaws: Chrome plays through PipeWire's ALSA device instead
 apt-get install -y --no-install-recommends ca-certificates debian-archive-keyring curl gpg python3 sudo nftables procps labwc wlr-randr \
     squeekboard playerctl dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin alsa-utils libasound2t64 zlib1g kbd \
-    pipewire pipewire-bin pipewire-alsa wireplumber libspa-0.2-bluetooth rtkit bluez dbus-user-session \
+    pipewire pipewire-bin pipewire-alsa wireplumber libspa-0.2-bluetooth rtkit bluez rfkill kmod dbus-user-session \
     fonts-noto-core fonts-noto-cjk
 apt-get install -y --no-install-recommends wob || echo "install: no wob package; the volume bar on screen won't show"
 
@@ -93,22 +94,29 @@ install -m 0644 "$here"/{VERSION,README.md,CHANGELOG.md,LICENSE} "$here/uninstal
 chown -R root:root /opt/streampi /usr/share/cockpit/streampi
 find /opt/streampi /usr/share/cockpit/streampi -type d -exec chmod 0755 {} +
 find /opt/streampi /usr/share/cockpit/streampi -type f -exec chmod 0644 {} +
-chmod 0755 /opt/streampi/bin/* /opt/streampi/bt/{bluetoothd,bluetoothctl,bt-radio} /opt/streampi/uninstall.sh
+chmod 0755 /opt/streampi/bin/* /opt/streampi/bt/bluetoothd /opt/streampi/uninstall.sh
 
-# touch only: a cursor theme of one transparent pixel, so no pointer is ever drawn (from FunePI)
-cur=/opt/streampi/icons/streampi-blank
-install -d -m 0755 "$cur/cursors"
-python3 -I - "$cur/cursors/default" <<'PY'
-import struct, sys
-img = struct.pack("<9I", 36, 0xfffd0002, 24, 1, 1, 1, 0, 0, 0) + b"\0" * 4
-open(sys.argv[1], "wb").write(b"Xcur" + struct.pack("<3I", 16, 0x10000, 1) + struct.pack("<3I", 0xfffd0002, 24, 28) + img)
+# This is a touchscreen, so no pointer should show: a cursor theme whose every cursor is one clear pixel
+python3 -I - /opt/streampi/icons <<'PY'
+import os, struct, sys
+
+names = """default left_ptr arrow top_left_arrow pointer hand1 hand2 text xterm vertical-text crosshair cell help
+move grab grabbing all-scroll wait watch progress not-allowed no-drop copy alias context-menu zoom-in zoom-out
+col-resize row-resize n-resize e-resize s-resize w-resize ne-resize nw-resize se-resize sw-resize ew-resize
+ns-resize nesw-resize nwse-resize""".split()
+IMAGE, SIZE, START = 0xFFFD0002, 24, 16 + 12
+header = struct.pack("<4sIII", b"Xcur", 16, 1 << 16, 1) + struct.pack("<III", IMAGE, SIZE, START)
+# chunk header, then width, height, hot spot x and y, delay, and one ARGB pixel that is fully clear
+image = struct.pack("<IIII", 36, IMAGE, SIZE, 1) + struct.pack("<IIIII", 1, 1, 0, 0, 0) + bytes(4)
+theme = os.path.join(sys.argv[1], "streampi-blank")
+os.makedirs(theme + "/cursors")
+for name in names:
+    with open(os.path.join(theme, "cursors", name), "wb") as f:
+        f.write(header + image)
+with open(theme + "/index.theme", "w") as f:
+    f.write("[Icon Theme]\nName=StreamPI blank\n")
+os.symlink("streampi-blank", sys.argv[1] + "/default")
 PY
-for n in left_ptr arrow pointer hand1 hand2 text xterm grab grabbing move crosshair wait watch progress \
-    not-allowed all-scroll col-resize row-resize ew-resize ns-resize nesw-resize nwse-resize; do
-    ln -sfn default "$cur/cursors/$n"
-done
-printf '[Icon Theme]\nName=streampi-blank\n' > "$cur/index.theme"
-ln -sfn streampi-blank /opt/streampi/icons/default
 
 install -m 0644 "$here/files/streampi-kiosk.pam" /etc/pam.d/streampi-kiosk
 install -m 0644 "$here"/files/streampi{,-firewall,-autoupdate,-bootupdate,-bt,-plexamp}.service "$here"/files/streampi-{auto,boot}update.timer /etc/systemd/system/

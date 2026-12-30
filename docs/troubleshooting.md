@@ -12,7 +12,7 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | `sha256sum` says FAILED | Download both files again; they must be from the same version |
 | "needs 64-bit Raspberry Pi OS" or "Debian 13 (trixie)" | Write the card again with Raspberry Pi OS **Lite (64-bit)** |
 | "only … MB free on the SD card" | Use a card of 8 GB or more |
-| "FunePI is installed on this card" | Use another card |
+| "another full-screen program is set up on this card" | Use another card |
 | "Google's signing key does not have the expected fingerprint" | Don't continue. Try another network; if it stays, report it |
 
 ## Screen
@@ -22,18 +22,18 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Black screen for a minute | Normal: the player waits up to a minute for the network |
 | Black for longer | See [logs](#logs). Check that HDMI is in the port nearest the power socket |
 | **Picture shimmers or shifts sideways** | HDMI sound upsets some small panels. Choosing a DAC HAT turns it off. Without one, add `,noaudio` to the end of the `dtoverlay=vc4-kms-v3d` line in `/boot/firmware/config.txt` and restart |
-| Upside down | screen > rotation: `90` and `270` are the two portrait directions |
+| Upside down | Screen > Rotation: `90` and `270` are the two portrait directions |
 | Touch lands in the wrong place | Restart the Pi with the screen connected. If it stays, report the screen model |
-| Buttons too small or cut off | screen > size of buttons and text |
+| Buttons too small or cut off | Screen > Size of buttons and text |
 | Player keeps closing and reopening | Update StreamPI (fixed in 0.1.0), then restart the Pi |
 
 ## Sound
 
 | Problem | Try |
 | --- | --- |
-| No sound | sound > output: choose your DAC. Turn up the volume there, on the service's own slider and on the amplifier |
-| DAC isn't listed | `aplay -l` should show it. If not, check the board is fully seated and set sound > dac hat, then restart |
-| Volume won't go higher | Raise sound > volume limit |
+| No sound | Sound > Output: choose your DAC. Turn up the volume there, on the service's own slider and on the amplifier |
+| DAC isn't listed | `aplay -l` should show it. If not, check the board is fully seated and set Sound > DAC HAT, then restart |
+| Volume won't go higher | Raise Sound > Volume limit |
 | Volume jumped to maximum | Update to 0.3.1 or later. Then `sudo journalctl -b _UID=$(id -u streampi) --no-pager \| grep "put back"` shows whether it still happens |
 | Crackles or dropouts | Check for `throttled=0x0` with `vcgencmd get_throttled`. Anything else points to the power supply or heat |
 
@@ -42,7 +42,7 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Problem | Try |
 | --- | --- |
 | Does nothing | Plug it straight into the Pi. Then run `sudo apt install libinput-tools`, `sudo libinput debug-events --show-keycodes`, turn it, and report what appears. It must send normal media keys |
-| Pressing doesn't pause | Start a song on the screen first. Check sound > pressing the knob |
+| Pressing doesn't pause | Start a song on the screen first. Check Sound > Knob |
 | Wired to the GPIO pins | Not supported; use a USB knob |
 
 ## Services
@@ -52,7 +52,7 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Amazon Music has no HD badge | Expected. Amazon sends standard quality here, whatever the setting |
 | Qobuz text is tiny | Qobuz needs a page 1024 pixels wide. Use landscape |
 | A page or CAPTCHA says it is **blocked** | StreamPI opens only known addresses. Report the address and the service |
-| A sign-in window is stuck | player > restart player |
+| A sign-in window is stuck | Player > Restart player |
 | On-screen keyboard doesn't appear | Use a USB keyboard for the sign-in |
 
 ## Plexamp
@@ -60,7 +60,7 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Problem | Try |
 | --- | --- |
 | "localhost refused to connect" | Update to 0.3.0 or later |
-| No linking code | Update to 0.4.1 or later, or run `sudo cat /var/lib/streampi/caldera/login.log`. Codes last about 15 minutes; player > restart player gives a new one |
+| No linking code | Update to 0.4.1 or later, or run `sudo cat /var/lib/streampi/caldera/login.log`. Codes last about 15 minutes; Player > Restart player gives a new one |
 | StreamPI isn't in Plexamp's player list | Both must be on the same home network, and Plexamp must be open on the Pi |
 | Finds no music | The Plex server must be on the home network, on port 32400 |
 | Anything else | `sudo journalctl -b -u streampi-plexamp -u streampi-caldera --no-pager \| tail -40` |
@@ -70,6 +70,8 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Problem | Try |
 | --- | --- |
 | Speaker isn't found | Put it in pairing mode, turn off Bluetooth on your phone, then look again |
+| Buttons on the headphones don't pause or skip | Expected: that part of Bluetooth is left out for security |
+| A speaker paired before 0.5.0 is gone | Pair it again |
 | Pairs but no sound | Turn the speaker off and on, then choose connect |
 | Anything else | `sudo journalctl -b -u streampi-bt --no-pager \| tail -40` |
 
@@ -79,16 +81,16 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | --- | --- |
 | Doesn't open | Use `https://`, not `http://`, and `:9090`. Your device must be on the home network, not a guest network or VPN |
 | Certificate warning | Expected; the Pi made its own certificate |
-| "limited access" | Turn on administrative access at the top |
+| "Limited access" | Turn on administrative access at the top |
 | Can't shut down | Updates are being installed. Wait a few minutes |
 
 ## Updates
 
 | Problem | Try |
 | --- | --- |
-| "couldn't download the list of updates" | Check the network, then updates > install updates |
+| "couldn't download the list of updates" | Check the network, then Updates > Install updates |
 | Power was cut during an update | Start the Pi and wait; the next run finishes the job. By hand: `sudo dpkg --configure -a && sudo apt full-upgrade` |
-| A check says "look" | The line says what is wrong and, where needed, what to do |
+| A check says "Look" | The line says what is wrong and, where needed, what to do |
 
 ## Logs
 

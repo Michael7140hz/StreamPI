@@ -1,6 +1,4 @@
 * text=auto eol=lf
 *.png binary
-*.ttf binary
 *.gz binary
 src/streampi/bt/bluetoothd binary
-src/streampi/bt/bluetoothctl binary

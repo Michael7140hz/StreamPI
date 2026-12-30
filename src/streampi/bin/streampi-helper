@@ -30,7 +30,7 @@ HOME = "/var/lib/streampi"
 STAGING = "/var/lib/streampi-staging"
 POLICY = "/etc/opt/chrome/policies/managed/streampi.json"
 USER = "streampi"
-BTCTL = OPT + "/bt/bluetoothctl"
+BTCTL = "/usr/bin/bluetoothctl"
 LAST_UPDATE = "/var/cache/streampi/last-update.json"
 CALDERA = "/opt/streampi-caldera"
 CALDERA_HOME = HOME + "/caldera"
@@ -47,7 +47,7 @@ PRIVATE4 = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16, 100.64.0.
 PRIVATE6 = "fc00::/7, fe80::/10"
 
 
-class Refused(Exception):
+class UserError(Exception):
     pass
 
 
@@ -88,7 +88,7 @@ def sh(*argv, check=False, timeout=60, text=None):
     except OSError as ex:
         code, out = 127, str(ex)
     if check and code:
-        raise Refused("%s: %s" % (os.path.basename(argv[0]), out.strip()[-300:] or "failed"))
+        raise UserError("%s: %s" % (os.path.basename(argv[0]), out.strip()[-300:] or "failed"))
     return code, out
 
 
@@ -192,7 +192,7 @@ def cmd_prepare():
     os.chmod(RUN + "/labwc", 0o755)
     try:
         cmd_firewall()
-    except Refused as ex:
+    except UserError as ex:
         print("firewall: %s" % ex, file=sys.stderr)
     # Caldera runs only while Plexamp is the open service
     uid = pwd.getpwnam(USER).pw_uid
@@ -214,7 +214,7 @@ def cmd_plexamp_wait():
         if os.path.exists(run + "pipewire-0") and os.path.exists(run + "bus"):
             return
         time.sleep(1)
-    raise Refused("the sound system didn't start")
+    raise UserError("the sound system didn't start")
 
 
 def cmd_firewall():
@@ -263,7 +263,7 @@ table inet streampi {
 }
 """ % (", ".join(v4), ", ".join(v6), cast, uid, plex))
     if code:
-        raise Refused("nft: " + msg.strip()[-300:])
+        raise UserError("nft: " + msg.strip()[-300:])
 
 
 def chrome_version():
@@ -284,7 +284,7 @@ def clock_ready():
         if os.path.exists("/run/systemd/timesync/synchronized") or sh("timedatectl", "show", "-p", "NTPSynchronized", "--value")[1].strip() == "yes":
             return
         time.sleep(2)
-    raise Refused("no internet connection, or the clock isn't set yet")
+    raise UserError("no internet connection, or the clock isn't set yet")
 
 
 def pending():
@@ -306,7 +306,7 @@ def security_check():
     if not rules():
         try:
             cmd_firewall()      # put it back
-        except Refused:
+        except UserError:
             pass
     left = len(pending())
     passwd = sh("passwd", "-S", USER)[1].split()
@@ -354,20 +354,20 @@ def cmd_autoupdate(*mode):
             print(msg, flush=True)
             result["installed"] += len(re.findall(r"^Setting up ", msg, re.M))
             if argv[0] == "update" and (code or re.search(r"^(W: Failed to fetch|Err:)", msg, re.M)):
-                raise Refused("couldn't download the list of updates")      # apt calls this a success
+                raise UserError("couldn't download the list of updates")      # apt calls this a success
             if code and "--download-only" not in argv:
-                raise Refused("some updates didn't install; see the logs")
+                raise UserError("some updates didn't install; see the logs")
         if os.path.exists(CALDERA + "/VERSION"):
             try:
                 cmd_plexamp_update(*(("keep-running",) if boot or playing() else ()))
-            except Refused as ex:
+            except UserError as ex:
                 print("Caldera was not updated: %s" % ex)
         if chrome_version() != before:
             if boot or playing():
                 write(RUN + "/restart-wanted", "1\n")
             else:
                 restart()
-    except Refused as ex:
+    except UserError as ex:
         result["error"] = str(ex)
         raise
     finally:
@@ -408,12 +408,12 @@ def cmd_plexamp_update(*keep):
         fetch(CALDERA_URL + "/latest/latest.json", tmp + "/latest.json", 1 << 20)
         m = re.search(r'"version"\s*:\s*"([0-9]{1,4}\.[0-9]{1,4}\.[0-9]{1,4})"', read(tmp + "/latest.json"))
         if not m:
-            raise Refused("couldn't find Caldera's current version")
+            raise UserError("couldn't find Caldera's current version")
         version = m.group(1)
         have = read(CALDERA + "/VERSION")
         nums = lambda v: [int(x) for x in re.findall(r"[0-9]+", v)[:3]]
         if nums(version) < [1, 2, 0]:
-            raise Refused("Caldera %s has no Plexamp screen" % version)
+            raise UserError("Caldera %s has no Plexamp screen" % version)
         if have and nums(version) <= nums(have):
             print("Caldera %s is up to date" % have, file=sys.stderr)
             return
@@ -438,15 +438,15 @@ def install_caldera(pkg, new, version):
     try:
         with tarfile.open(pkg, "r:gz") as tf:
             if sum(t.size for t in tf) > 4 * MAX_PACKAGE:
-                raise Refused("Caldera's download is far too large")
+                raise UserError("Caldera's download is far too large")
         with tarfile.open(pkg, "r:gz") as tf:
             tf.extractall(new, filter="data")       # refuses paths and links that leave the folder
     except (tarfile.TarError, OSError, EOFError) as ex:
-        raise Refused("Caldera's download is damaged: %s" % ex)
+        raise UserError("Caldera's download is damaged: %s" % ex)
     if read(new + "/VERSION") != version or not os.path.isfile(new + "/bin/caldera-music"):
-        raise Refused("Caldera's download isn't the version that was asked for")
+        raise UserError("Caldera's download isn't the version that was asked for")
     if not os.path.isfile(new + "/share/plexamp-web/index.html"):
-        raise Refused("this Caldera version has no Plexamp screen")
+        raise UserError("this Caldera version has no Plexamp screen")
     for d, dirs, files in os.walk(new):
         os.chown(d, 0, 0)
         os.chmod(d, 0o755)
@@ -472,7 +472,7 @@ def cmd_plexamp_unlink():
 def cmd_plex(v):
     """plex on|off: show the Plex choices, or hide them and remove Caldera and its sign-in."""
     if v not in ("on", "off"):
-        raise Refused("on or off")
+        raise UserError("on or off")
     c = conf()
     c["PLEX"] = v
     if v == "off":
@@ -508,9 +508,9 @@ def plexamp_state():
 
 def need_player(app):
     if services()[app].get("group") == "plex" and conf()["PLEX"] == "off":
-        raise Refused("the Plex options are turned off")
+        raise UserError("the Plex options are turned off")
     if services()[app].get("player") == "caldera" and not os.path.exists(CALDERA + "/VERSION"):
-        raise Refused("Plexamp isn't installed yet; install it first")
+        raise UserError("Plexamp isn't installed yet; install it first")
 
 
 def job(unit):
@@ -569,9 +569,9 @@ def cmd_set(*pairs):
     for p in pairs:
         k, _, v = p.partition("=")
         if k not in SETTINGS or k in ("DAC", "BLUETOOTH", "PLEX"):
-            raise Refused("unknown setting: %s" % k[:40])
+            raise UserError("unknown setting: %s" % k[:40])
         if not SETTINGS[k][1](v):
-            raise Refused("that isn't a valid value for %s" % k.lower().replace("_", " "))
+            raise UserError("that isn't a valid value for %s" % k.lower().replace("_", " "))
         if k == "APP":
             need_player(v)
         c[k] = v
@@ -601,7 +601,7 @@ def cmd_set(*pairs):
 def cmd_switch(app):
     """switch APP: open a service now without changing what opens at boot."""
     if app not in services():
-        raise Refused("unknown service")
+        raise UserError("unknown service")
     need_player(app)
     write(RUN + "/app", app + "\n")
     restart()
@@ -614,7 +614,7 @@ def cmd_restart():
 def cmd_signout(app):
     """signout APP|all: delete the saved sign-in, cookies and cache."""
     if app != "all" and app not in services():
-        raise Refused("unknown service")
+        raise UserError("unknown service")
     sh("systemctl", "stop", "streampi.service", timeout=120)
     cmd_cleanup()
     try:
@@ -629,20 +629,20 @@ def cmd_signout(app):
 
 def cmd_key(action):
     if action not in ("playpause", "next", "previous", "mute"):
-        raise Refused("unknown key")
+        raise UserError("unknown key")
     code, _ = as_player(OPT + "/bin/streampi-key", action, timeout=10)
     if code:
-        raise Refused("nothing is playing yet; start a song on the screen first")
+        raise UserError("nothing is playing yet; start a song on the screen first")
 
 
 def sinks():
     code, dump = as_player("pw-dump", timeout=10)
     if code:
-        raise Refused("the sound system isn't running; is the player on?")
+        raise UserError("the sound system isn't running; is the player on?")
     try:
         objs = json.loads(dump)
     except ValueError:
-        raise Refused("the sound system gave an unexpected answer")
+        raise UserError("the sound system gave an unexpected answer")
     default = ""
     found = []
     for o in objs:
@@ -684,7 +684,7 @@ def cmd_output(node):
             cmd_volume(str(min(25, int(volume()))))
             as_player("wpctl", "set-default", str(s["id"]), check=True)
             return
-    raise Refused("that output is no longer there")
+    raise UserError("that output is no longer there")
 
 
 def volume():
@@ -695,14 +695,14 @@ def volume():
 
 def cmd_volume(v):
     if not number(0, 100)(v):
-        raise Refused("volume must be 0 to 100")
+        raise UserError("volume must be 0 to 100")
     as_player(OPT + "/bin/streampi-key", "set", str(int(v)), check=True, timeout=10)
 
 
 def cmd_modes():
     code, text = as_player("wlr-randr", timeout=10)
     if code:
-        raise Refused("the screen isn't running; is the player on?")
+        raise UserError("the screen isn't running; is the player on?")
     modes = []
     for w, h, hz, rest in re.findall(r"^\s+(\d+)x(\d+) px, ([\d.]+) Hz(.*)$", text, re.M):
         modes.append({"mode": "%sx%s@%sHz" % (w, h, hz), "label": "%s×%s, %d Hz" % (w, h, round(float(hz))), "current": "current" in rest})
@@ -712,10 +712,10 @@ def cmd_modes():
 def cmd_set_dac(dac):
     """set-dac boss|katana|none: rewrite StreamPI's block in config.txt (needs a restart of the Pi)."""
     if dac not in OVERLAYS:
-        raise Refused("unknown DAC")
+        raise UserError("unknown DAC")
     cfg = "/boot/firmware/config.txt"
     if not os.path.isfile(cfg):
-        raise Refused("no " + cfg)
+        raise UserError("no " + cfg)
     text = read(cfg)
     for name in ("streampi trial", "streampi"):
         text = re.sub(r"\n?# >>> %s >>>\n.*?# <<< %s <<<" % (name, name), "", text, flags=re.S)
@@ -739,7 +739,7 @@ def cmd_set_dac(dac):
 
 def mac(v):
     if not re.fullmatch(r"([0-9A-F]{2}:){5}[0-9A-F]{2}", v):
-        raise Refused("not a Bluetooth address")
+        raise UserError("not a Bluetooth address")
     return v
 
 
@@ -764,7 +764,7 @@ def cmd_bluetooth():
 
 def cmd_bt_power(v):
     if v not in ("on", "off"):
-        raise Refused("on or off")
+        raise UserError("on or off")
     c = conf()
     c["BLUETOOTH"] = v
     save(c)
@@ -783,7 +783,7 @@ def cmd_bt_connect(addr):
     if "Paired: yes" not in bt("info", addr):
         out = bt("--agent", "NoInputNoOutput", "--timeout", "30", "pair", addr, timeout=40)
         if "Paired: yes" not in bt("info", addr):
-            raise Refused("pairing didn't work; put the speaker in pairing mode and try again" + (" (%s)" % out.strip().splitlines()[-1][:120] if out.strip() else ""))
+            raise UserError("pairing didn't work; put the speaker in pairing mode and try again" + (" (%s)" % out.strip().splitlines()[-1][:120] if out.strip() else ""))
         bt("trust", addr)
     bt("--timeout", "20", "connect", addr, timeout=30)
     for _ in range(10):
@@ -791,7 +791,7 @@ def cmd_bt_connect(addr):
             if s["node"].startswith("bluez") and addr.replace(":", "_") in s["node"]:
                 return cmd_output(s["node"])
         time.sleep(1)
-    raise Refused("it's paired, but no sound output appeared; turn the speaker off and on, then connect again")
+    raise UserError("it's paired, but no sound output appeared; turn the speaker off and on, then connect again")
 
 
 def cmd_bt_disconnect(addr):
@@ -809,7 +809,7 @@ def cmd_update_check():
 
 def start_job(unit, *argv):
     if job(unit) == "running" or (unit == "streampi-update.service" and updating()):
-        raise Refused("that is already running")
+        raise UserError("this job is still in progress")
     sh("systemctl", "reset-failed", unit)
     sh("systemd-run", "--unit", unit, "--property=KillMode=mixed", "--property=TimeoutStopSec=30min", "--setenv=DEBIAN_FRONTEND=noninteractive", "--", *argv, check=True)
 
@@ -822,7 +822,7 @@ def cmd_package_update():
     """Download the package named in update.conf, check it and run its installer."""
     m = re.search(r"^URL=(https://[A-Za-z0-9.-]+/[A-Za-z0-9._/~%-]+\.tar\.gz)$", read(UPDATE_CONF), re.M)
     if not m:
-        raise Refused("no update address is set in " + UPDATE_CONF)
+        raise UserError("no update address is set in " + UPDATE_CONF)
     os.makedirs(STAGING, mode=0o700, exist_ok=True)
     os.chmod(STAGING, 0o700)
     for old in os.listdir(STAGING):
@@ -841,7 +841,7 @@ def unpack(pkg, want, dest):
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     if h.hexdigest() != want.lower():
-        raise Refused("the download doesn't match its checksum")
+        raise UserError("the download doesn't match its checksum")
     try:
         with tarfile.open(pkg, "r:gz") as tf:
             total = 0
@@ -849,20 +849,20 @@ def unpack(pkg, want, dest):
                 parts = t.name.split("/")
                 total += t.size
                 if parts[0] != "streampi" or ".." in parts or not (t.isreg() or t.isdir()) or total > 4 * MAX_PACKAGE:
-                    raise Refused("the package contains something unexpected: %s" % t.name[:100])
+                    raise UserError("the package contains something unexpected: %s" % t.name[:100])
         with tarfile.open(pkg, "r:gz") as tf:
             tf.extractall(dest, filter="data")
     except tarfile.TarError:
-        raise Refused("that isn't a StreamPI package")
+        raise UserError("that isn't a StreamPI package")
     if not os.path.isfile(dest + "/streampi/install.sh"):
-        raise Refused("that isn't a StreamPI package")
+        raise UserError("that isn't a StreamPI package")
 
 
 def cmd_power(action):
     if action not in ("reboot", "poweroff"):
-        raise Refused("reboot or poweroff")
+        raise UserError("reboot or poweroff")
     if updating():
-        raise Refused("updates are being installed; wait until they finish, usually a few minutes")
+        raise UserError("updates are being installed; wait until they finish, usually a few minutes")
     sh("systemctl", action, check=True)
 
 
@@ -875,11 +875,11 @@ def main(argv):
         return 2
     try:
         if os.geteuid():
-            raise Refused("this needs administrative access")
+            raise UserError("this needs administrative access")
         os.makedirs(RUN, mode=0o755, exist_ok=True)
         need = fn.__code__.co_argcount
         if not fn.__code__.co_flags & 4 and len(argv) - 1 != need:
-            raise Refused("wrong number of values")
+            raise UserError("wrong number of values")
         if name in ("cmd_set", "cmd_switch", "cmd_signout", "cmd_set_dac", "cmd_bt_power", "cmd_plex"):
             lock = open(RUN + "/helper.lock", "w")      # one change at a time
             fcntl.flock(lock, fcntl.LOCK_EX)
@@ -887,7 +887,7 @@ def main(argv):
         if name not in ("cmd_prepare", "cmd_cleanup", "cmd_firewall", "cmd_autoupdate", "cmd_plexamp_wait"):
             print(json.dumps(result or {}))
         return 0
-    except Refused as ex:
+    except UserError as ex:
         print(json.dumps({"error": str(ex)}))
         return 1
 

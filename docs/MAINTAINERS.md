@@ -5,8 +5,11 @@ For people changing StreamPI, and for giving an AI assistant the full picture.
 ## 1. What this is
 
 A Raspberry Pi OS Lite system that shows one web page: the chosen music service, in Google Chrome,
-inside a small Wayland compositor. Nothing is compiled here. It is shell, Python and a Cockpit page,
-plus two Bluetooth programs taken from FunePI's build.
+inside a small Wayland compositor. It is shell, Python and a Cockpit page. The only compiled part is
+BlueZ's `bluetoothd`, which `tools/build-bluez.sh` builds from the official source.
+
+StreamPI is a separate project, not a fork. Up to 0.4.2 it borrowed the settings page's styling, fonts,
+Bluetooth programs and a few scripts from FunePI; 0.5.0 replaced them all. Don't copy code back in.
 
 **Why Chrome:** Google's ARM64 Chrome includes Widevine, which the services need, and gets security
 fixes quickly. Rejected: Amazon's Windows app under Wine (needs Intel emulation on a Pi) and
@@ -36,7 +39,7 @@ knob, media keys ──> labwc ──> streampi-key
 | `files/policy.json`, `rc.xml` | same | Templates for Chrome's policy and labwc |
 | `files/*.service`, `*.timer` | `/etc/systemd/system/` | Units |
 | `cockpit/` | `/usr/share/cockpit/streampi/` | Settings page |
-| `bt/` | `/opt/streampi/bt/` | FunePI's BlueZ build |
+| `bt/` | `/opt/streampi/bt/` | BlueZ's `bluetoothd` and its settings |
 
 | Data on the Pi | Holds |
 | --- | --- |
@@ -44,6 +47,7 @@ knob, media keys ──> labwc ──> streampi-key
 | `/etc/streampi/update.conf` | Where the settings page gets new versions |
 | `/var/lib/streampi/apps/SERVICE/` | One Chrome profile per service, with its sign-in |
 | `/var/lib/streampi/volume` | The volume |
+| `/var/lib/bluetooth/` | Paired speakers |
 | `/var/lib/streampi/caldera/` | Caldera's sign-in and cache |
 | `/run/streampi/` | Written at every start |
 | `/var/cache/streampi/last-update.json` | Last update run and security check |
@@ -116,9 +120,18 @@ services' own pages; those belong to them.
 | **BlueZ in `bt/`** | **Only a new StreamPI package** | [BlueZ](https://security-tracker.debian.org/tracker/source-package/bluez) |
 | Caldera Music | Update runs | [Release notes](https://forums.plex.tv/t/caldera-music-release-notes/939620) |
 
-**Now open:** BlueZ CVE-2026-159594, -159595 and -156494 have no fix. When one appears, rebuild in
-FunePI and copy `stage/bt/bluetoothd` and `bluetoothctl` into `src/streampi/bt/`. Then update the
-table in `tools/sbom.py` and check `bt/licenses/`.
+### Updating BlueZ
+
+BlueZ 5.88 has open flaws ([SBOM](SBOM.md)), so watch for 5.89.
+
+1. In `tools/build-bluez.sh`, set `version` and `commit`. Check the commit on BlueZ's own GitHub page.
+2. Run the script. On a Raspberry Pi with trixie it needs only the packages named at its top. The same
+   sources and compiler always give the same file.
+3. Update BlueZ and the CVE table in `tools/sbom.py`.
+4. Try pairing and playing on a Pi.
+
+The build leaves out everything that playing to a speaker doesn't need. Keep AVRCP out: it reads complex
+data from any connected device, and most of BlueZ's recent audio flaws were there.
 
 Rules to keep:
 

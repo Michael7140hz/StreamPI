@@ -81,8 +81,8 @@ class Packages(unittest.TestCase):
     def test_refused(self):
         for data in (self.pack("streampi/../../etc/x"), self.pack("/etc/x"), self.pack("other/install.sh"), self.pack("streampi/x"),
                      self.pack("streampi/install.sh", tarfile.SYMTYPE, "/etc/passwd")):
-            self.assertRaises(helper.Refused, self.unpack, data)
-        self.assertRaises(helper.Refused, self.unpack, self.pack("streampi/install.sh"), "0" * 64)
+            self.assertRaises(helper.UserError, self.unpack, data)
+        self.assertRaises(helper.UserError, self.unpack, self.pack("streampi/install.sh"), "0" * 64)
 
 
 if __name__ == "__main__":

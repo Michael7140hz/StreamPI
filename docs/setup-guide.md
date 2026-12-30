@@ -10,7 +10,7 @@ From an empty microSD card to the first song. Allow about an hour, most of it wa
 - A computer with Windows, macOS or Linux, on the same network as the Pi will be
 - A USB keyboard for the first sign-in, in case the on-screen one doesn't appear
 
-> Use a separate card for StreamPI. It can't share one with FunePI, and writing the card **erases everything on it**.
+> Use a separate card for StreamPI. Writing the card **erases everything on it**.
 
 ## 1. Put the hardware together
 
@@ -119,16 +119,16 @@ Worth setting now:
 
 | Page | Setting |
 | --- | --- |
-| player | The service that opens **on boot** |
-| sound | The **volume limit** and what pressing the knob does |
-| screen | Rotation and the **size of buttons and text** (120–130% suits a 7-inch screen) |
-| updates | Keep **at every start** on if you switch the Pi off between uses |
+| Player | The service that **opens on boot** |
+| Sound | The **volume limit** and what pressing the knob does |
+| Screen | Rotation and the **size of buttons and text** (120–130% suits a 7-inch screen) |
+| Updates | Keep **at every start** on if you switch the Pi off between uses |
 
 ![Updates and the security check](images/panel-updates.png)
 
 ## 8. Switching off
 
-Use **system > shut down** on the settings page, wait until the Pi's green light stops, then
+Use **System > Shut down** on the settings page, wait until the Pi's green light stops, then
 unplug it. Pulling the plug during an update can damage the installation.
 
 Something not working? See [troubleshooting](troubleshooting.md).

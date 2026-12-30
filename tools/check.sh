@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 s=src/streampi ver=$(cat src/streampi/VERSION)
-shellcheck $s/install.sh $s/uninstall.sh $s/bin/streampi-{key,session,plexamp} $s/bt/bt-radio $s/files/90-streampi-firewall tools/*.sh
+shellcheck $s/install.sh $s/uninstall.sh $s/bin/streampi-{key,session,plexamp} $s/files/90-streampi-firewall tools/*.sh
 python3 - <<'P'
 import ast, json
 for f in ("bin/streampi-helper", "bin/streampi-plexscreen"):

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (2026-12-30)
+
+StreamPI now stands on its own: everything first borrowed from FunePI and funeOS has been replaced.
+
+- Bluetooth is built directly from BlueZ 5.88's official source, with the build script included. It uses
+  Debian's libraries, so those get security updates. **Speakers paired before need pairing again.**
+- Security: AVRCP (remote control) is left out of Bluetooth. It is where several of BlueZ's flaws are,
+  including one with no fix in 5.88 that can be used from Bluetooth range. Buttons on Bluetooth headphones no
+  longer pause or skip.
+- The settings page and the Plexamp screen have a new design of their own and use the device's own fonts.
+- The start scripts, hidden pointer and SBOM were rewritten.
+
 ## 0.4.2 (2026-12-30)
 
 - First version with its own repository: setup guide, troubleshooting, maintainer guide, SBOM and tests.

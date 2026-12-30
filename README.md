@@ -1,10 +1,8 @@
-# StreamPI 0.4.2
+# StreamPI 0.5.0
 
 Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
 output, rotation and updates, is set from a web page on your phone or computer.
-
-It is the streaming counterpart of [FunePI](https://github.com/Michael7140hz/FunePI), which plays local files.
 
 **Early version.** Read [what has been tested](#tested-hardware) first. StreamPI is not made or
 supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spotify or Tidal.
@@ -30,7 +28,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
   SoundCloud, iHeartRadio, YouTube Music, Apple Music, Plexamp or Plex Web.
 - Works with a USB media knob: turn for volume, press to play or pause.
 - Keeps the volume under a limit you choose.
-- Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth.
+- Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth speakers and headphones.
 - Installs updates and runs a security check at every start, every night, or both.
 
 ## Install
@@ -133,13 +131,13 @@ port 32400, and possibly a Plex Pass.
   publishes no checksums, so HTTPS is the only check.
 - It runs only while Plexamp is open, and can't change itself or read your other sign-ins.
 - While Plexamp is open, anyone on your home network can send music to the Pi.
-- To remove it: settings page > player > plex choices > removed.
+- To remove it: settings page > Player > Plex choices > Removed.
 
 ## Updating
 
 - **Chrome and Raspberry Pi OS** update by themselves. If you switch the Pi off between uses, keep
-  "at every start" selected under updates.
-- **StreamPI:** settings page > updates > get the latest version, or run a newer package's
+  "at every start" selected under Updates.
+- **StreamPI:** settings page > Updates > Get the latest version, or run a newer package's
   `install.sh`. Settings and sign-ins are kept. A Pi first installed with 0.4.1 or older needs this
   line in `/etc/streampi/update.conf`:
 
@@ -147,7 +145,7 @@ port 32400, and possibly a Plex Pass.
   URL=https://github.com/Michael7140hz/StreamPI/raw/main/release/streampi-prebuilt.tar.gz
   ```
 
-**Shut down from the settings page** (system > shut down) instead of pulling the plug. Losing power
+**Shut down from the settings page** (System > Shut down) instead of pulling the plug. Losing power
 during an update can damage the installation.
 
 To remove StreamPI, run `sudo /opt/streampi/uninstall.sh`. Add `--purge` to delete its settings and sign-ins too.
@@ -184,6 +182,9 @@ Known open flaws and every component are listed in the [SBOM](docs/SBOM.md).
 
 ## Licence
 
-StreamPI is [GPL-3.0-or-later](LICENSE). The settings page's look, the firewall idea and the
-Bluetooth programs come from FunePI. Bundled parts keep their own licences; see the SBOM. Service
+StreamPI is [GPL-3.0-or-later](LICENSE). It includes an unmodified build of
+[BlueZ](https://github.com/bluez/bluez) (GPL-2.0-or-later); see the [SBOM](docs/SBOM.md). Service
 names are trademarks of their owners.
+
+StreamPI is a separate project, not a fork. Its concept was inspired by the author's earlier player,
+[FunePI](https://github.com/Michael7140hz/FunePI), but it is not built on its code.

@@ -16,7 +16,7 @@ rm -rf /opt/streampi /opt/streampi-caldera /usr/share/cockpit/streampi /var/lib/
 systemctl daemon-reload
 if [[ ${1:-} == --purge ]]; then
     loginctl terminate-user streampi 2>/dev/null || true
-    rm -rf /etc/streampi /var/lib/funeos-bt
+    rm -rf /etc/streampi
     deluser --remove-home streampi || true
 fi
 echo "StreamPI is removed. The Chrome and backports entries in /etc/apt/sources.list.d stay, so installed packages keep getting updates."
