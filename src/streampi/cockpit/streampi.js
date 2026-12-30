@@ -19,6 +19,18 @@ function make(tag, options = {}, ...children) {
     return node;
 }
 
+const button = (text, kind, onclick) => make("button", { type: "button", class: "pf-v6-c-button pf-m-" + kind, text, onclick });
+const cell = (...children) => make("td", { class: "pf-v6-c-table__td" }, ...children);
+const line = (...cells) => make("tr", { class: "pf-v6-c-table__tr" }, ...cells);
+function icon(name) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"), use = document.createElementNS(svg.namespaceURI, "use");
+    svg.setAttribute("class", "pf-v6-svg");
+    svg.setAttribute("aria-hidden", "true");
+    use.setAttribute("href", "#i-" + name);
+    svg.append(use);
+    return svg;
+}
+
 // messages from the helper start with a small letter
 const sentence = text => !text ? "" : /^i[A-Z]/.test(text) ? text : text[0].toUpperCase() + text.slice(1);
 
@@ -38,7 +50,7 @@ function run(...args) {
     });
 }
 
-function say(text, kind) { $("msg").textContent = sentence(text); $("msg").className = "status" + (kind ? " " + kind : ""); }
+function say(text, kind) { $("msg").textContent = sentence(text); $("msg").className = kind || ""; }
 
 // Run a command from a button or menu: shows progress, reports the outcome, refreshes the page.
 async function act(node, doing, done, ...args) {
@@ -60,12 +72,13 @@ async function act(node, doing, done, ...args) {
     }
 }
 
-function ask({ title, text, ok, options }) {
+function ask({ title, text, ok, options, danger }) {
     const d = $("dialog"), s = $("dialog-select");
     $("ask-title").textContent = title;
     $("dialog-text").textContent = text;
     $("ask-yes").textContent = ok;
-    s.hidden = !options;
+    $("ask-yes").className = "pf-v6-c-button " + (danger ? "pf-m-danger" : "pf-m-primary");
+    $("dialog-pick").hidden = !options;
     s.replaceChildren(...(options || []).map(([v, t]) => make("option", { value: v, text: t })));
     d.returnValue = "cancel";
     return new Promise(resolve => {
@@ -75,25 +88,28 @@ function ask({ title, text, ok, options }) {
 }
 
 // set a control unless someone is using it
-function put(id, value) { const n = $(id); if (document.activeElement !== n) n.value = value; }
+function put(id, value) { const n = $(id); if (document.activeElement !== n) n.value = value; if (n.type === "range") fill(n); }
+// the filled part of a slider
+function fill(n) { n.style.setProperty("--at", 100 * (n.value - n.min) / (n.max - n.min) + "%"); }
 function choices(box, name, items, onpick) {
     if (box.contains(document.activeElement) && busy) return;
-    box.replaceChildren(...items.map(i => make("label", { class: "choice" },
-        make("input", { type: "radio", name, value: i.value, checked: i.on, onchange: () => onpick(i) }),
-        make("span", {}, make("b", { text: i.label }), i.small ? make("small", { text: i.small }) : null, i.tag ? make("span", { class: "tag", text: i.tag }) : null))));
+    box.replaceChildren(...items.map((i, n) => make("div", { class: "pf-v6-c-radio" },
+        make("input", { class: "pf-v6-c-radio__input", type: "radio", id: name + n, name, value: i.value, checked: i.on, onchange: () => onpick(i) }),
+        make("label", { class: "pf-v6-c-radio__label", for: name + n, text: i.label },
+            i.tag ? make("span", { class: i.live ? "pf-v6-c-label pf-m-compact pf-m-filled pf-m-green" : "pf-v6-c-label pf-m-compact pf-m-filled pf-m-blue" }, make("span", { class: "pf-v6-c-label__content" }, make("span", { class: "pf-v6-c-label__text", text: i.tag }))) : null),
+        i.small ? make("span", { class: "pf-v6-c-radio__description", text: i.small }) : null)));
 }
 const app = id => st.apps.find(a => a.id === id) || { name: id };
 
 function draw() {
     const c = st.conf;
-    $("host").textContent = st.host;
     $("reboot-card").hidden = !st.reboot;
     const n = st.now;
     $("now").textContent = st.running !== "active" ? "The player is " + (st.running === "activating" ? "starting" : "off")
         : n.title ? n.title + (n.artist ? " · " + n.artist : "") : "Nothing playing";
     $("now-app").textContent = app(st.current).name + (n.status ? ", " + n.status.toLowerCase() : "") + (st.current !== c.APP ? " (until the next restart)" : "");
     choices($("apps"), "app", st.apps.map(a => ({
-        value: a.id, label: a.name, small: sentence(a.quality), on: a.id === c.APP,
+        value: a.id, label: a.name, small: sentence(a.quality), on: a.id === c.APP, live: a.id === st.current,
         tag: a.id === st.current ? "Open now" : a.id === "plexamp" && !st.plexamp.version ? "Not installed yet" : "" })),
     async i => {
         if (!await ready(i.value)) { draw(); return; }
@@ -106,7 +122,7 @@ function draw() {
     put("plex", c.PLEX);
     put("knob-press", c.KNOB_PRESS); put("knob-step", c.KNOB_STEP); put("dac", c.DAC); put("auto", c.AUTO_UPDATE);
     put("max", c.MAX_VOLUME); $("max-out").textContent = $("max").value + "%";
-    $("volume").max = c.MAX_VOLUME;
+    $("volume").max = c.MAX_VOLUME; fill($("volume"));
     put("rotate", c.ROTATE);
     const zooms = ["0.8", "0.9", "1.0", "1.1", "1.2", "1.3", "1.4", "1.5", "1.75", "2.0"];
     if (!zooms.includes(c.ZOOM)) zooms.push(c.ZOOM);
@@ -115,21 +131,22 @@ function draw() {
     $("chrome-line").textContent = "Chrome " + (st.chrome || "is not installed") + (st.restartWanted ? " (starts when the player restarts)" : "");
     const j = st.updateJob, p = st.packageJob;
     $("up-status").textContent = j === "running" ? "Installing updates… this can take several minutes. Don't switch the Pi off." : j === "done" ? "The last update finished" : j === "failed" ? "The last update failed; see the logs for streampi-update" : "";
-    $("up-status").className = "status" + (j === "failed" ? " bad" : j === "done" ? " ok" : "");
+    $("up-status").hidden = !$("up-status").textContent;
+    $("up-status").className = j === "failed" ? "bad" : "note";
     const l = st.lastUpdate;
     $("last-run").textContent = j === "running" ? "Running now…" : !l ? "None yet" : !l.time ? "The last run didn't finish: " + l.error
         : new Date(l.time * 1000).toLocaleString() + ": " + (sentence(l.error) || (l.installed ? l.installed + " updates installed" : "No new updates"));
-    $("last-run").className = "status" + (l && l.error && j !== "running" ? " bad" : "");
-    $("checks").replaceChildren(...(l ? l.checks : []).map(c => make("li", { class: c.ok ? "" : "warn" }, make("b", { text: c.ok ? "OK" : "Look" }), make("span", { class: "grow", text: sentence(c.text) }))));
+    $("last-run").className = l && l.error && j !== "running" ? "bad" : "note";
+    $("checks").replaceChildren(...(l ? l.checks : []).map(c => make("li", { class: c.ok ? "" : "warn" }, icon(c.ok ? "ok" : "warn"), make("span", { text: (c.ok ? "" : "Look: ") + sentence(c.text) }))));
     $("up-apply").disabled = j === "running";
     $("pkg-note").textContent = "Version " + st.version + (p === "running" ? ", updating now…" : p === "failed" ? "; the last update failed, see the logs for streampi-package" : "")
         + (st.packageUrl ? "" : ". Set the download address in /etc/streampi/update.conf to update from here, or run the new package's install.sh.");
     $("pkg-update").hidden = !st.packageUrl;
     const gb = x => (x / 1e9).toFixed(1) + " GB", up = st.uptime;
-    $("device-facts").replaceChildren(...[[st.model.replace(/ Rev.*/, "") || "Unknown", "Board"], [st.temp + " °C", "Temperature"],
+    $("device-facts").replaceChildren(...[[st.host, "Name"], [st.model.replace(/ Rev.*/, "") || "Unknown", "Board"], [st.temp + " °C", "Temperature"],
         [st.memUsed + " of " + st.memTotal + " MB", "Memory in use"], [gb(st.diskFree) + " of " + gb(st.diskTotal), "SD card free"],
         [(up >= 86400 ? Math.floor(up / 86400) + "d " : "") + Math.floor(up / 3600) % 24 + "h " + Math.floor(up / 60) % 60 + "m", "Running for"], [st.version, "StreamPI version"]]
-        .map(([v, k]) => make("div", { class: "stat" }, make("strong", { text: v }), make("span", { text: k }))));
+        .map(([v, k]) => line(make("th", { class: "pf-v6-c-table__th", scope: "row", text: k }), make("td", { class: "pf-v6-c-table__td", text: v }))));
 }
 
 function drawPlexamp() {
@@ -186,20 +203,23 @@ const loaders = {
 
 function drawBt(b) {
     $("bt-power").textContent = b.on ? "Turn off Bluetooth" : "Turn on Bluetooth";
+    $("bt-power").className = "pf-v6-c-button " + (b.on ? "pf-m-secondary" : "pf-m-primary");
     $("bt-power").dataset.next = b.on ? "off" : "on";
     $("bt-scan").hidden = !b.on;
     $("bt-note").textContent = sentence(b.problem) || (b.on ? "Put the speaker or headphones in pairing mode, then look for devices."
         : "Bluetooth is off. Leave it off if you don't use it: some of its security flaws have no fix yet.");
-    $("bt-list").replaceChildren(...b.devices.map(d => make("li", {},
-        make("span", { class: "grow", text: d.name }, make("small", { text: d.connected ? "Connected" : d.paired ? "Paired" : "New" })),
-        d.connected ? make("button", { class: "btn small", text: "Disconnect", onclick: e => act(e.target, "Disconnecting…", "Disconnected", "bt-disconnect", d.mac) })
-            : make("button", { class: "btn small", text: d.paired ? "Connect" : "Pair", onclick: e => act(e.target, "Connecting to " + d.name + "… this can take half a minute", "Playing through " + d.name, "bt-connect", d.mac) }),
-        d.paired ? make("button", { class: "btn small danger", text: "Forget", onclick: e => act(e.target, "Removing…", "Forgotten", "bt-remove", d.mac) }) : null)));
+    $("bt-list").replaceChildren(...b.devices.map(d => line(
+        make("td", { class: "pf-v6-c-table__td", text: d.name }, make("small", { text: d.connected ? "Connected" : d.paired ? "Paired" : "New" })),
+        cell(make("div", { class: "actions" },
+            d.connected ? button("Disconnect", "secondary", e => act(e.currentTarget, "Disconnecting…", "Disconnected", "bt-disconnect", d.mac))
+                : button(d.paired ? "Connect" : "Pair", "secondary", e => act(e.currentTarget, "Connecting to " + d.name + "… this can take half a minute", "Playing through " + d.name, "bt-connect", d.mac)),
+            d.paired ? button("Forget", "link", e => act(e.currentTarget, "Removing…", "Forgotten", "bt-remove", d.mac)) : null)))));
 }
 
 function show(name) {
     tab = name;
-    for (const t of TABS) { $(t).hidden = t !== name; $("tab-" + t).setAttribute("aria-selected", String(t === name)); }
+    for (const t of TABS) { $(t).hidden = t !== name; const b = $("tab-" + t); b.classList.toggle("pf-m-current", t === name);
+        if (t === name) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current"); }
     say("");
     if (admin && st && loaders[name]) loaders[name]();
 }
@@ -209,31 +229,31 @@ function wire() {
     for (const b of document.querySelectorAll("[data-key]")) b.onclick = () => act(b, "", "", "key", b.dataset.key);
     for (const b of document.querySelectorAll("[data-power]")) b.onclick = async () => {
         const off = b.dataset.power === "poweroff";
-        if (await ask({ title: off ? "Shut down the Pi?" : "Restart the Pi?", text: off ? "Unplug it and plug it back in to start it again." : "Music stops for about a minute.", ok: off ? "Shut down" : "Restart" }))
+        if (await ask({ title: off ? "Shut down the Pi?" : "Restart the Pi?", text: off ? "Unplug it and plug it back in to start it again." : "Music stops for about a minute.", ok: off ? "Shut down" : "Restart", danger: off }))
             act(b, off ? "Shutting down…" : "Restarting…", off ? "Shutting down" : "Restarting; this page comes back in about a minute", "power", b.dataset.power);
     };
     const setting = (id, key, what) => { $(id).onchange = () => { const v = $(id).value; $(id).blur(); act($(id), "Saving…", what + " saved", "set", key + "=" + v); }; };
     setting("site", "AMAZON_SITE", "country"); setting("knob-press", "KNOB_PRESS", "knob"); setting("knob-step", "KNOB_STEP", "knob");
     setting("max", "MAX_VOLUME", "limit"); setting("rotate", "ROTATE", "rotation"); setting("zoom", "ZOOM", "size");
     setting("mode", "MODE", "resolution"); setting("auto", "AUTO_UPDATE", "choice");
-    $("max").oninput = () => { $("max-out").textContent = $("max").value + "%"; };
-    $("volume").oninput = () => { $("volume-out").textContent = $("volume").value + "%"; };
+    $("max").oninput = () => { fill($("max")); $("max-out").textContent = $("max").value + "%"; };
+    $("volume").oninput = () => { fill($("volume")); $("volume-out").textContent = $("volume").value + "%"; };
     $("volume").onchange = () => { const v = $("volume").value; $("volume").blur(); act(null, "", "", "volume", v); };
     $("mute").onclick = () => act($("mute"), "", "", "key", "mute");
     $("dac").onchange = () => { const v = $("dac").value; $("dac").blur(); act($("dac"), "Saving…", "Saved; restart the Pi to use it", "set-dac", v); };
     $("once-go").onclick = async () => { if (await ready($("once").value)) act($("once-go"), "Opening…", "Opened until the next restart", "switch", $("once").value); };
     $("plexamp-unlink").onclick = async () => {
-        if (await ask({ title: "Unlink Plex?", text: "Caldera Music forgets this Plex account and asks for a new code.", ok: "Unlink" }))
-            act($("plexamp-unlink"), "Unlinking…", "unlinked", "plexamp-unlink");
+        if (await ask({ title: "Unlink Plex?", text: "Caldera Music forgets this Plex account and asks for a new code.", ok: "Unlink", danger: true }))
+            act($("plexamp-unlink"), "Unlinking…", "Unlinked", "plexamp-unlink");
     };
     $("plex").onchange = async () => {
         const v = $("plex").value; $("plex").blur();
-        if (v === "off" && !await ask({ title: "Remove the Plex choices?", text: "Plexamp and Plex Web disappear from the list, and Caldera Music and its Plex sign-in are deleted. You can turn them on again here.", ok: "Remove" })) { put("plex", "on"); return; }
+        if (v === "off" && !await ask({ title: "Remove the Plex choices?", text: "Plexamp and Plex Web disappear from the list, and Caldera Music and its Plex sign-in are deleted. You can turn them on again here.", ok: "Remove", danger: true })) { put("plex", "on"); return; }
         act($("plex"), "Saving…", v === "off" ? "Plex removed" : "Plex choices shown", "plex", v);
     };
     $("restart").onclick = () => act($("restart"), "Restarting the player…", "The player restarted", "restart");
     $("signout").onclick = async () => {
-        const a = await ask({ title: "Sign out", text: "This deletes the saved sign-in from the Pi. You'll sign in again on the touchscreen.", ok: "Sign out",
+        const a = await ask({ title: "Sign out", text: "This deletes the saved sign-in from the Pi. You'll sign in again on the touchscreen.", ok: "Sign out", danger: true,
             options: [...st.apps.filter(x => x.signedin).map(x => [x.id, x.name]), ["all", "Every service"]] });
         if (a) act($("signout"), "Signing out…", "Signed out", "signout", a);
     };
@@ -241,13 +261,14 @@ function wire() {
     $("bt-scan").onclick = () => act($("bt-scan"), "Looking for about 12 seconds…", "Done looking", "bt-scan");
     $("up-check").onclick = async () => {
         const r = await act($("up-check"), "Checking…", "checked", "update-check");
-        if (r) $("up-list").replaceChildren(...(r.updates.length ? r.updates.map(u => make("li", {}, make("span", { class: "grow", text: u.name }, make("small", { text: (u.old ? u.old + " → " : "") + u.new })))) : [make("li", { text: "Everything is up to date" })]));
+        if (r) $("up-list").replaceChildren(...(r.updates.length ? r.updates.map(u => line(make("td", { class: "pf-v6-c-table__td", text: u.name }), make("td", { class: "pf-v6-c-table__td", text: (u.old ? u.old + " → " : "") + u.new }))) : [line(make("td", { class: "pf-v6-c-table__td", text: "Everything is up to date" }))]));
     };
     $("up-apply").onclick = () => act($("up-apply"), "Starting…", "Installing updates in the background", "update-apply");
     $("pkg-update").onclick = () => act($("pkg-update"), "Downloading…", "Installing the new version; the player restarts when it's done", "package-update");
 }
 
 wire();
+show("player");
 const perm = cockpit.permission({ admin: true });
 perm.addEventListener("changed", async () => {
     admin = perm.allowed === true;

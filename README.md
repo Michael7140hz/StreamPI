@@ -1,4 +1,4 @@
-# StreamPI 0.5.0
+# StreamPI 0.5.1
 
 Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
@@ -9,7 +9,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 
 ![The settings page: choosing the service that opens on boot](docs/images/panel-player.png)
 
-*Screenshots use sample data.*
+*The settings page looks like Cockpit's own pages and follows its light or dark style. Screenshots use sample data.*
 
 <details>
 <summary>More of the settings page</summary>
@@ -19,6 +19,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 ![Screen: rotation, size and resolution](docs/images/panel-screen.png)
 ![Updates and the security check](docs/images/panel-updates.png)
 ![System: temperature, memory, storage and power](docs/images/panel-system.png)
+![The same page in the dark style](docs/images/panel-player-dark.png)
 
 </details>
 
@@ -183,7 +184,8 @@ Known open flaws and every component are listed in the [SBOM](docs/SBOM.md).
 ## Licence
 
 StreamPI is [GPL-3.0-or-later](LICENSE). It includes an unmodified build of
-[BlueZ](https://github.com/bluez/bluez) (GPL-2.0-or-later); see the [SBOM](docs/SBOM.md). Service
+[BlueZ](https://github.com/bluez/bluez) (GPL-2.0-or-later) and parts of
+[PatternFly](https://github.com/patternfly/patternfly) (MIT); see the [SBOM](docs/SBOM.md). Service
 names are trademarks of their owners.
 
 StreamPI is a separate project, not a fork. Its concept was inspired by the author's earlier player,

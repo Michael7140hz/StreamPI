@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1 (2026-12-30)
+
+- The settings page now looks like Cockpit's own pages: same colours, fonts, cards, tabs and buttons. It uses
+  PatternFly 6.7.0, the design kit Cockpit itself uses, and follows the light or dark style chosen in Cockpit.
+- The tabs and the last message stay in view while scrolling. Shutting down, signing out and removing Plex
+  have red buttons in their questions.
+
 ## 0.5.0 (2026-12-30)
 
 StreamPI now stands on its own: everything first borrowed from FunePI and funeOS has been replaced.

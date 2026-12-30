@@ -13,6 +13,9 @@ for f in ("files/services.json", "files/policy.json", "cockpit/manifest.json"):
 json.load(open("docs/sbom.spdx.json"))
 P
 node --check $s/cockpit/streampi.js
+node --check $s/cockpit/theme.js
+if grep -nE "(src|href)=\"(https?:)?//|url\([\"']?(https?:)?//|@import" $s/cockpit/*.{html,css}; then echo "the settings page must not load anything from the internet" >&2; exit 1; fi
+python3 -c 'import ast; ast.parse(open("tools/build-css.py").read())'
 xmllint --noout $s/files/rc.xml $s/files/menu.xml
 python3 -m unittest discover -q tests
 grep -q "^# StreamPI $ver\$" README.md || { echo "README.md does not name version $ver" >&2; exit 1; }

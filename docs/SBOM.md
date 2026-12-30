@@ -1,8 +1,8 @@
-# StreamPI 0.5.0: software bill of materials
+# StreamPI 0.5.1: software bill of materials
 
 Written by `tools/sbom.py`; edit that file, not this one. `sbom.spdx.json` is the same list for tools (SPDX 2.3).
 
-StreamPI's own code is GPL-3.0-or-later. BlueZ's licence texts are in `src/streampi/bt/licenses/`.
+StreamPI's own code is GPL-3.0-or-later. BlueZ's licence texts are in `src/streampi/bt/licenses/`, PatternFly's in `src/streampi/cockpit/LICENSE-patternfly.txt`.
 
 ## Security review (2026-12-30)
 
@@ -16,6 +16,7 @@ Taken from Debian's security tracker. It goes out of date quickly: check again b
 | Bundled BlueZ | CVE-2026-159595 | Open | In writing out service records. No fix yet. Bluetooth is off until turned on, sandboxed and never discoverable. |
 | Bundled BlueZ | CVE-2026-19774, -75032, -80185, -80186, -85218, -105460 | Fixed | Debian lists them as fixed in 5.88, and the official source has the fixes. Its trixie version, 5.82, still has them, which is why it isn't used. |
 | Bundled BlueZ | No CVE known: use-after-free in AVDTP | Open | In the audio part, when a connection drops. Fixed after 5.88 in BlueZ commit 43de1efcb; will come with the next release. Only pair devices you trust. |
+| PatternFly | None known | None | Styles only, no code runs. Served by Cockpit from the Pi itself; nothing is loaded from the internet. |
 | Cockpit | CVE-2026-155129, CVE-2026-158778, CVE-2026-155065 | Open | No fix in Debian yet, including 375. The page is reachable from the home network only. Logging in to other machines, which -155129 needs, is off. -158778 needs a signed-in user. |
 | Cockpit | CVE-2026-91142, -91147 to -91151, -125672 | Avoided | Open in trixie's own 337; the reason StreamPI uses trixie-backports. |
 | PipeWire | CVE-2026-14330, CVE-2026-5674 | Not reachable | Both are in the PulseAudio service, which isn't installed. Unfixed in trixie. |
@@ -30,6 +31,8 @@ Taken from Debian's security tracker. It goes out of date quickly: check again b
 | Part | Version | Licence | Source commit | Notes |
 | --- | --- | --- | --- | --- |
 | [BlueZ (bluetoothd only)](https://github.com/bluez/bluez) | 5.88 | GPL-2.0-or-later AND LGPL-2.1-or-later | `34b6f8e0e998728ce9e8e64e280d9d390c511804` | Unmodified, built by `tools/build-bluez.sh` without AVRCP and other unneeded parts. Uses Debian's GLib and D-Bus libraries. |
+| [PatternFly (styles only)](https://github.com/patternfly/patternfly) | 6.7.0 | MIT | `8b47b37029ce6636663771d8086f95f0828aec42` | The settings page's look. Parts picked by `tools/build-css.py` from the npm package `@patternfly/patternfly`, whose checksum it verifies. No scripts. |
+| [Font Awesome Free (three icons)](https://github.com/FortAwesome/Font-Awesome) | 5 | CC-BY-4.0 | `5.x` | Icon shapes in the settings page, as PatternFly has them. |
 
 SHA-256 of `bt/bluetoothd`: `415e36a23ebbaa7ea1ded9a45d54f6b44f4df55efc21a247b61770856d544975`
 

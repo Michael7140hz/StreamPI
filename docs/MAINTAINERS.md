@@ -38,7 +38,7 @@ knob, media keys ──> labwc ──> streampi-key
 | `files/services.json` | `/opt/streampi/files/` | The services: address, allowed sites, notes |
 | `files/policy.json`, `rc.xml` | same | Templates for Chrome's policy and labwc |
 | `files/*.service`, `*.timer` | `/etc/systemd/system/` | Units |
-| `cockpit/` | `/usr/share/cockpit/streampi/` | Settings page |
+| `cockpit/` | `/usr/share/cockpit/streampi/` | Settings page. `patternfly.css` is generated |
 | `bt/` | `/opt/streampi/bt/` | BlueZ's `bluetoothd` and its settings |
 
 | Data on the Pi | Holds |
@@ -119,6 +119,18 @@ services' own pages; those belong to them.
 | Cockpit, PipeWire and other apt parts | Update runs | [Cockpit](https://security-tracker.debian.org/tracker/source-package/cockpit), [PipeWire](https://security-tracker.debian.org/tracker/source-package/pipewire) |
 | **BlueZ in `bt/`** | **Only a new StreamPI package** | [BlueZ](https://security-tracker.debian.org/tracker/source-package/bluez) |
 | Caldera Music | Update runs | [Release notes](https://forums.plex.tv/t/caldera-music-release-notes/939620) |
+
+### The settings page's look
+
+It is meant to be indistinguishable from Cockpit's own pages, so build it from PatternFly's parts (`pf-v6-…`
+classes) and copy how Cockpit's Overview, Services and Accounts pages use them.
+
+- `patternfly.css` holds only the parts the page uses. After using a new class, run `tools/build-css.py`. It
+  finds classes by reading the page's files, so write their names out in full, never joined from pieces.
+- `streampi.css` is for what the kit lacks. Use the kit's variables, not fixed colours, and check both styles.
+- The fonts come from Cockpit (`static/fonts`); don't bundle them.
+- When Cockpit moves to a new PatternFly, set `VERSION` and `INTEGRITY` in the script from Cockpit's
+  `package-lock.json`. The package is `@patternfly/patternfly`; similar names on npm have been malicious.
 
 ### Updating BlueZ
 

@@ -3,135 +3,193 @@
 <head>
 <meta charset="utf-8">
 <title>StreamPI</title>
-<meta name="viewport" content="width=device-width">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="patternfly.css">
 <link rel="stylesheet" href="streampi.css">
+<script src="theme.js"></script>
 <script src="../base1/cockpit.js"></script>
 <script src="streampi.js" defer></script>
 </head>
 <body>
-<div class="page">
-<header class="masthead">
-    <h1>StreamPI</h1><span id="host"></span>
-    <p class="status bad" id="admin-hint" hidden>Limited access. Turn on administrative access at the top of the page to use these settings.</p>
-</header>
-<nav class="tabs" role="tablist" aria-label="Settings">
-    <button id="tab-player" role="tab" aria-selected="true" aria-controls="player">Player</button>
-    <button id="tab-sound" role="tab" aria-selected="false" aria-controls="sound">Sound</button>
-    <button id="tab-bluetooth" role="tab" aria-selected="false" aria-controls="bluetooth">Bluetooth</button>
-    <button id="tab-screen" role="tab" aria-selected="false" aria-controls="screen">Screen</button>
-    <button id="tab-updates" role="tab" aria-selected="false" aria-controls="updates">Updates</button>
-    <button id="tab-system" role="tab" aria-selected="false" aria-controls="system">System</button>
-</nav>
-<p class="status" id="msg" role="status"></p>
-<div class="card bar" id="reboot-card" hidden>Restart the Pi to finish applying changes.<button class="btn small" data-power="reboot">Restart now</button></div>
-
-<main>
-<section id="player" role="tabpanel" aria-labelledby="tab-player">
-    <p class="now" id="now"></p>
-    <p class="note" id="now-app"></p>
-    <div class="actions">
-        <button class="btn" data-key="previous">Previous</button>
-        <button class="btn primary" data-key="playpause">Play / pause</button>
-        <button class="btn" data-key="next">Next</button>
-    </div>
-
-    <h2>Opens on boot</h2>
-    <p class="note">The service that opens when the Pi starts. Choosing one also opens it now.</p>
-    <div class="choices apps" id="apps" role="radiogroup" aria-label="Service opened on boot"></div>
-    <div class="card" id="plexamp-card" hidden>
-        <p id="plexamp-text"></p>
-        <pre id="plexamp-login" hidden></pre>
-        <button class="btn small danger" id="plexamp-unlink">Use another Plex account</button>
-    </div>
-
-    <h2>Just this once</h2>
-    <p class="note">Open another service until the Pi restarts, without changing what opens on boot.</p>
-    <div class="actions"><select id="once" aria-label="Service to open now"></select><button class="btn" id="once-go">Open now</button></div>
-
-    <h2>Options</h2>
-    <label class="field"><span>Amazon Music country</span><select id="site"></select></label>
-    <label class="field"><span>Plex choices</span><select id="plex"><option value="on">Shown</option><option value="off">Removed</option></select></label>
-
-    <h2>Something stuck?</h2>
-    <p class="note">Restart the player if a sign-in window gets stuck. Signing out deletes a service's saved sign-in from the Pi.</p>
-    <div class="actions"><button class="btn" id="restart">Restart player</button><button class="btn danger" id="signout">Sign out…</button></div>
+<svg class="icons" aria-hidden="true">
+<symbol id="i-ok" viewBox="0 0 512 512"><path d="M504 256c0 136.967-111.033 248-248 248S8 392.967 8 256 119.033 8 256 8s248 111.033 248 248zM227.314 387.314l184-184c6.248-6.248 6.248-16.379 0-22.627l-22.627-22.627c-6.248-6.249-16.379-6.249-22.628 0L216 308.118l-70.059-70.059c-6.248-6.248-16.379-6.248-22.628 0l-22.627 22.627c-6.248 6.248-6.248 16.379 0 22.627l104 104c6.249 6.249 16.379 6.249 22.628.001z"/></symbol>
+<symbol id="i-warn" viewBox="0 0 576 512"><path d="M569.517 440.013C587.975 472.007 564.806 512 527.94 512H48.054c-36.937 0-59.999-40.055-41.577-71.987L246.423 23.985c18.467-32.009 64.72-31.951 83.154 0l239.94 416.028zM288 354c-25.405 0-46 20.595-46 46s20.595 46 46 46 46-20.595 46-46-20.595-46-46-46zm-43.673-165.346l7.418 136c.347 6.364 5.609 11.346 11.982 11.346h48.546c6.373 0 11.635-4.982 11.982-11.346l7.418-136c.375-6.874-5.098-12.654-11.982-12.654h-63.383c-6.884 0-12.356 5.78-11.981 12.654z"/></symbol>
+<symbol id="i-caret" viewBox="0 0 320 512"><path d="M31.3 192h257.3c17.8 0 26.7 21.5 14.1 34.1L174.1 354.8c-7.8 7.8-20.5 7.8-28.3 0L17.2 226.1C4.6 213.5 13.5 192 31.3 192z"/></symbol>
+</svg>
+<div class="pf-v6-c-page pf-m-no-sidebar" id="page"><div class="pf-v6-c-page__main-container"><main class="pf-v6-c-page__main">
+<section class="pf-v6-c-page__main-section head">
+<div class="pf-v6-l-flex top">
+<nav class="pf-v6-c-nav pf-m-horizontal pf-m-subnav" aria-label="StreamPI settings"><ul class="pf-v6-c-nav__list" role="list">
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-player" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Player</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-sound" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Sound</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-bluetooth" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Bluetooth</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-screen" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Screen</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-updates" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Updates</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-system" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">System</button></li>
+</ul></nav>
+<p id="msg" role="status"></p>
+</div>
 </section>
-
-<section id="sound" role="tabpanel" aria-labelledby="tab-sound" hidden>
-    <h2>Volume</h2>
-    <div class="range"><input type="range" id="volume" min="0" max="100" aria-label="Volume"><output id="volume-out"></output></div>
-    <button class="btn small" id="mute">Mute</button>
-
-    <h2>Output</h2>
-    <div class="choices" id="outputs" role="radiogroup" aria-label="Sound output"></div>
-    <p class="note" id="rate"></p>
-
-    <h2>Volume limit</h2>
-    <p class="note">The knob and this page never go above this, so the speakers can't be blasted by accident.</p>
-    <div class="range"><input type="range" id="max" min="5" max="100" step="5" aria-label="Volume limit"><output id="max-out"></output></div>
-
-    <h2>Knob</h2>
-    <label class="field"><span>Pressing it</span><select id="knob-press"><option value="playpause">Plays and pauses</option><option value="mute">Mutes</option></select></label>
-    <label class="field"><span>Volume change per click</span><select id="knob-step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select></label>
-
-    <h2>DAC HAT</h2>
-    <label class="field"><span>Board on the Pi</span><select id="dac"><option value="none">None, or a USB DAC</option><option value="boss">Allo Boss</option><option value="katana">Allo Katana</option></select></label>
-    <p class="note">Changing the board needs a restart of the Pi.</p>
+<section class="pf-v6-c-page__main-section notices">
+<div class="pf-v6-c-alert pf-m-warning pf-m-inline" id="admin-hint" hidden><div class="pf-v6-c-alert__icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-warn"/></svg></div><p class="pf-v6-c-alert__title">Limited access. Turn on administrative access at the top of the page to use these settings.</p></div>
+<div class="pf-v6-c-alert pf-m-warning pf-m-inline" id="reboot-card" hidden><div class="pf-v6-c-alert__icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-warn"/></svg></div><p class="pf-v6-c-alert__title">Restart the Pi to finish applying changes.</p><div class="pf-v6-c-alert__action-group"><button type="button" class="pf-v6-c-button pf-m-link pf-m-inline" data-power="reboot">Restart now</button></div></div>
 </section>
-
-<section id="bluetooth" role="tabpanel" aria-labelledby="tab-bluetooth" hidden>
-    <h2>Speakers and headphones</h2>
-    <p class="note" id="bt-note"></p>
-    <div class="actions"><button class="btn primary" id="bt-power"></button><button class="btn" id="bt-scan">Look for devices</button></div>
-    <ul class="rows" id="bt-list"></ul>
-</section>
-
-<section id="screen" role="tabpanel" aria-labelledby="tab-screen" hidden>
-    <h2>Touchscreen</h2>
-    <p class="note">The player reopens for a few seconds after each change here.</p>
-    <label class="field"><span>Rotation</span><select id="rotate"><option value="0">Landscape</option><option value="90">Portrait, 90°</option><option value="180">Landscape, upside down</option><option value="270">Portrait, 270°</option></select></label>
-    <label class="field"><span>Size of buttons and text</span><select id="zoom"></select></label>
-    <label class="field"><span>Resolution</span><select id="mode"></select></label>
-    <p class="note" id="mode-note"></p>
-</section>
-
-<section id="updates" role="tabpanel" aria-labelledby="tab-updates" hidden>
-    <h2>Chrome and Raspberry Pi OS</h2>
-    <p class="note" id="chrome-line"></p>
-    <div class="actions"><button class="btn" id="up-check">Check for updates</button><button class="btn primary" id="up-apply">Install updates</button></div>
-    <p class="status" id="up-status"></p>
-    <ul class="rows" id="up-list"></ul>
-
-    <h2>Automatic updates and security check</h2>
-    <label class="field"><span>Run them</span><select id="auto"><option value="both">At every start and every night</option><option value="boot">At every start</option><option value="night">Every night around 4 am</option><option value="off">Never</option></select></label>
-    <p class="note">At a start they begin after about a minute and a half, in the background. If you switch the Pi off between uses, keep “At every start” on. A new Chrome is used from the next start.</p>
-    <p class="note">Shut the Pi down from the System tab instead of pulling the plug, above all while updates are installing.</p>
-
-    <h2>Last security check</h2>
-    <p class="status" id="last-run"></p>
-    <ul class="rows" id="checks"></ul>
-
-    <h2>StreamPI itself</h2>
-    <p class="note" id="pkg-note"></p>
-    <button class="btn" id="pkg-update">Get the latest version</button>
-</section>
-
-<section id="system" role="tabpanel" aria-labelledby="tab-system" hidden>
-    <h2>This Pi</h2>
-    <div class="stats" id="device-facts"></div>
-    <h2>Power</h2>
-    <div class="actions"><button class="btn" data-power="reboot">Restart Pi</button><button class="btn danger" data-power="poweroff">Shut down</button></div>
-    <p class="note">Logs, services, networking and a terminal are in Cockpit's own menu.</p>
-</section>
-</main>
+<section class="pf-v6-c-page__main-section">
+<div class="cards" id="player">
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Now playing</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="now" id="now"></p>
+<p class="note" id="now-app"></p>
+<div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" data-key="previous">Previous</button><button type="button" class="pf-v6-c-button pf-m-primary" data-key="playpause">Play / pause</button><button type="button" class="pf-v6-c-button pf-m-secondary" data-key="next">Next</button></div>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Opens on boot</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">The service that opens when the Pi starts. Choosing one also opens it now.</p>
+<div class="choices apps" id="apps" role="radiogroup" aria-label="Service opened on boot"></div>
+</div></div>
+<div class="pf-v6-c-card wide" id="plexamp-card" hidden>
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Plexamp</h2></div>
+<div class="pf-v6-c-card__body">
+<p id="plexamp-text"></p>
+<pre id="plexamp-login" hidden></pre>
+<button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" id="plexamp-unlink">Use another Plex account</button>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Open once</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">Open another service until the Pi restarts, without changing what opens on boot.</p>
+<div class="actions"><span class="pf-v6-c-form-control"><select id="once" aria-label="Service to open now"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span><button type="button" class="pf-v6-c-button pf-m-secondary" id="once-go">Open now</button></div>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Options</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="site"><span class="pf-v6-c-form__label-text">Amazon Music country</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="site"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="plex"><span class="pf-v6-c-form__label-text">Plex choices</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="plex"><option value="on">Shown</option><option value="off">Removed</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Something stuck?</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">Restart the player if a sign-in window gets stuck. Signing out deletes a service's saved sign-in from the Pi.</p>
+<div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="restart">Restart player</button><button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" id="signout">Sign out…</button></div>
+</div></div>
 </div>
 
+<div class="cards" id="sound" hidden>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Volume</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="slide"><input type="range" id="volume" min="0" max="100" aria-label="Volume"><output id="volume-out"></output></div>
+<button type="button" class="pf-v6-c-button pf-m-secondary" id="mute">Mute</button>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Volume limit</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">The knob and this page never go above this, so the speakers can't be blasted by accident.</p>
+<div class="slide"><input type="range" id="max" min="5" max="100" step="5" aria-label="Volume limit"><output id="max-out"></output></div>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Output</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="choices" id="outputs" role="radiogroup" aria-label="Sound output"></div>
+<p class="note" id="rate"></p>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Knob</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="knob-press"><span class="pf-v6-c-form__label-text">Pressing it</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="knob-press"><option value="playpause">Plays and pauses</option><option value="mute">Mutes</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="knob-step"><span class="pf-v6-c-form__label-text">Volume change per click</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="knob-step"><option value="1">1%</option><option value="2">2%</option><option value="3">3%</option><option value="5">5%</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">DAC HAT</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="dac"><span class="pf-v6-c-form__label-text">Board on the Pi</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="dac"><option value="none">None, or a USB DAC</option><option value="boss">Allo Boss</option><option value="katana">Allo Katana</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+<p class="note">Changing the board needs a restart of the Pi.</p>
+</div></div>
+</div>
+
+<div class="cards" id="bluetooth" hidden>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__header"><div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Speakers and headphones</h2></div><div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="bt-scan">Look for devices</button><button type="button" class="pf-v6-c-button pf-m-primary" id="bt-power">Turn on Bluetooth</button></div></div>
+<div class="pf-v6-c-card__body">
+<p class="note" id="bt-note"></p>
+<table class="pf-v6-c-table pf-m-compact" aria-label="Bluetooth devices"><tbody class="pf-v6-c-table__tbody" id="bt-list"></tbody></table>
+</div></div>
+</div>
+
+<div class="cards" id="screen" hidden>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Touchscreen</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">The player reopens for a few seconds after each change here.</p>
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="rotate"><span class="pf-v6-c-form__label-text">Rotation</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="rotate"><option value="0">Landscape</option><option value="90">Portrait, 90°</option><option value="180">Landscape, upside down</option><option value="270">Portrait, 270°</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="zoom"><span class="pf-v6-c-form__label-text">Size of buttons and text</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="zoom"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="mode"><span class="pf-v6-c-form__label-text">Resolution</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="mode"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+<p class="note" id="mode-note"></p>
+</div></div>
+</div>
+
+<div class="cards" id="updates" hidden>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__header"><div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Chrome and Raspberry Pi OS</h2></div><div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="up-check">Check for updates</button><button type="button" class="pf-v6-c-button pf-m-primary" id="up-apply">Install updates</button></div></div>
+<div class="pf-v6-c-card__body">
+<p class="note" id="chrome-line"></p>
+<p id="up-status"></p>
+<table class="pf-v6-c-table pf-m-compact" aria-label="Updates found"><tbody class="pf-v6-c-table__tbody" id="up-list"></tbody></table>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Last security check</h2></div>
+<div class="pf-v6-c-card__body">
+<p id="last-run"></p>
+<ul class="checks" id="checks"></ul>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Automatic updates and security check</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="auto"><span class="pf-v6-c-form__label-text">Run them</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="auto"><option value="both">At every start and every night</option><option value="boot">At every start</option><option value="night">Every night around 4 am</option><option value="off">Never</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+<p class="note">At a start they begin after about a minute and a half, in the background. If you switch the Pi off between uses, keep “At every start” on. A new Chrome is used from the next start.</p>
+<p class="note">Shut the Pi down from the System tab instead of pulling the plug, above all while updates are installing.</p>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">StreamPI itself</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note" id="pkg-note"></p>
+<button type="button" class="pf-v6-c-button pf-m-secondary" id="pkg-update">Get the latest version</button>
+</div></div>
+</div>
+
+<div class="cards" id="system" hidden>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">This Pi</h2></div>
+<div class="pf-v6-c-card__body">
+<table class="pf-v6-c-table pf-m-compact" aria-label="About this Pi"><tbody class="pf-v6-c-table__tbody" id="device-facts"></tbody></table>
+</div></div>
+<div class="pf-v6-c-card">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Power</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" data-power="reboot">Restart Pi</button><button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" data-power="poweroff">Shut down</button></div>
+<p class="note">Logs, services, networking and a terminal are in Cockpit's own menu.</p>
+</div></div>
+</div>
+</section>
+</main></div></div>
+
 <dialog id="dialog" aria-labelledby="ask-title">
-<form method="dialog">
-    <h3 id="ask-title"></h3>
-    <p id="dialog-text"></p>
-    <select id="dialog-select" aria-label="Choose" hidden></select>
-    <div class="actions"><button class="btn primary" id="ask-yes" value="ok">OK</button><button class="btn" value="cancel">Cancel</button></div>
+<form method="dialog" class="pf-v6-c-modal-box">
+<header class="pf-v6-c-modal-box__header"><h1 class="pf-v6-c-modal-box__title" id="ask-title"></h1></header>
+<div class="pf-v6-c-modal-box__body"><p id="dialog-text"></p><span class="pf-v6-c-form-control" id="dialog-pick"><select id="dialog-select" aria-label="Choose"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div>
+<footer class="pf-v6-c-modal-box__footer"><button class="pf-v6-c-button pf-m-primary" id="ask-yes" value="ok">OK</button><button class="pf-v6-c-button pf-m-link" value="cancel">Cancel</button></footer>
 </form>
 </dialog>
 </body>
