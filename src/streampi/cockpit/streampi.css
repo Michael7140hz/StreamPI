@@ -33,6 +33,7 @@ body { overflow: hidden; background: var(--pf-t--global--background--color--seco
 .now + .note { margin-block-start: 0; }
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--pf-t--global--spacer--sm); }
 .actions .pf-v6-c-form-control { width: auto; flex: 0 1 16rem; }
+.actions .wide-field { flex: 1 1 16rem; }
 #plexamp-login { white-space: pre-wrap; font: var(--pf-t--global--font--size--xl) var(--pf-t--global--font--family--mono); }
 
 /* the list of services and sound outputs */

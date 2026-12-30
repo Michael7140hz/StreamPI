@@ -21,6 +21,7 @@
 <div class="pf-v6-l-flex top">
 <nav class="pf-v6-c-nav pf-m-horizontal pf-m-subnav" aria-label="StreamPI settings"><ul class="pf-v6-c-nav__list" role="list">
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-player" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Player</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-podcasts" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Podcasts</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-sound" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Sound</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-bluetooth" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Bluetooth</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-screen" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Screen</button></li>
@@ -75,6 +76,21 @@
 <div class="pf-v6-c-card__body">
 <p class="note">Restart the player if a sign-in window gets stuck. Signing out deletes a service's saved sign-in from the Pi.</p>
 <div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="restart">Restart player</button><button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" id="signout">Sign out…</button></div>
+</div></div>
+</div>
+
+<div class="cards" id="podcasts" hidden>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Add a podcast</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note" id="pod-help">Paste the show's RSS feed address, or the address of its page on Apple Podcasts.</p>
+<form class="actions" id="pod-form"><span class="pf-v6-c-form-control wide-field"><input type="text" id="pod-url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="2000" placeholder="https://" aria-label="Feed address" aria-describedby="pod-help"></span><button type="submit" class="pf-v6-c-button pf-m-primary" id="pod-add">Add</button></form>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__header"><div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Your podcasts</h2></div><div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="pod-open">Open on the screen</button></div></div>
+<div class="pf-v6-c-card__body">
+<p class="note" id="pod-note"></p>
+<table class="pf-v6-c-table pf-m-compact" aria-label="Podcasts"><tbody class="pf-v6-c-table__tbody" id="pod-list"></tbody></table>
 </div></div>
 </div>
 

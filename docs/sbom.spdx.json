@@ -2,8 +2,8 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "StreamPI-0.5.1",
-  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.5.1-415e36a23ebb",
+  "name": "StreamPI-0.6.0",
+  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.6.0-415e36a23ebb",
   "creationInfo": {
     "created": "2026-12-30T00:00:00Z",
     "creators": [
@@ -26,7 +26,7 @@
     {
       "SPDXID": "SPDXRef-StreamPI",
       "name": "StreamPI",
-      "versionInfo": "0.5.1",
+      "versionInfo": "0.6.0",
       "downloadLocation": "https://github.com/Michael7140hz/StreamPI",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-or-later",

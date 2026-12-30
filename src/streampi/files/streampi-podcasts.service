@@ -1,0 +1,41 @@
+# Podcast feeds for the player's screen; started by streampi-helper only while Podcasts is open.
+# Feeds come from anywhere, so what reads them can't see the sign-ins, the settings of other
+# parts, the session or the home network (the firewall's part), and can't write outside its cache.
+[Unit]
+Description=StreamPI podcasts
+After=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=streampi
+ExecStart=/opt/streampi/bin/streampi-podcasts
+CacheDirectory=streampi-podcasts
+CacheDirectoryMode=0700
+Restart=always
+RestartSec=5
+MemoryMax=400M
+TasksMax=40
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/streampi -/var/lib/streampi-staging -/run/dbus -/etc/streampi/streampi.conf
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged @resources
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+UMask=0077

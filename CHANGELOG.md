@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 (2026-12-30)
+
+- New: Podcasts, a player of StreamPI's own for the touchscreen. It remembers where you stopped in each episode,
+  shows the notes (often the tracklist of a DJ mix), and goes on to the next episode at the end.
+- New Podcasts tab in the settings page: paste a feed address or a show's Apple Podcasts address to add it.
+- Security: feeds are fetched and read by a boxed-in service that can't see sign-ins or reach the home network.
+  They are read by a small reader in Python, because the usual XML library has open flaws in Debian 13.
+
 ## 0.5.1 (2026-12-30)
 
 - The settings page now looks like Cockpit's own pages: same colours, fonts, cards, tabs and buttons. It uses

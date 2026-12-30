@@ -32,6 +32,9 @@ POLICY = "/etc/opt/chrome/policies/managed/streampi.json"
 USER = "streampi"
 BTCTL = "/usr/bin/bluetoothctl"
 LAST_UPDATE = "/var/cache/streampi/last-update.json"
+PODCASTS = "/etc/streampi/podcasts.json"
+PODCAST_CACHE = "/var/cache/streampi-podcasts"
+MAX_PODCASTS = 100
 CALDERA = "/opt/streampi-caldera"
 CALDERA_HOME = HOME + "/caldera"
 CALDERA_URL = "https://releases.caldera.homes/music/headless"
@@ -204,6 +207,7 @@ def cmd_prepare():
         write(dropin, unit)
         sh("systemctl", "daemon-reload")
     sh("systemctl", "--no-block", "restart" if svc.get("player") == "caldera" else "stop", "streampi-plexamp.service")
+    sh("systemctl", "--no-block", "restart" if svc.get("player") == "podcasts" else "stop", "streampi-podcasts.service")
 
 
 def cmd_plexamp_wait():
@@ -232,6 +236,8 @@ def cmd_firewall():
     lan = services()[current_app(conf())].get("lan", [])
     plex = "meta skuid %d tcp dport { %s } accept" % (uid, ", ".join(str(int(p)) for p in lan)) if lan else ""
     cast = ""
+    if services()[current_app(conf())].get("player") == "podcasts":
+        plex = "oifname lo tcp dport 32502 accept\n        oifname lo tcp sport 32502 ct state established accept"
     if services()[current_app(conf())].get("player") == "caldera":
         # Plexamp on your phone may find this player and send it music; nobody outside the home network can
         cast = "ip saddr @home4 tcp dport 32500 accept\n        ip saddr @home4 udp dport 32412 accept\n        ip6 saddr @home6 tcp dport 32500 accept"
@@ -249,7 +255,7 @@ table inet streampi {
         meta nfproto ipv4 tcp dport 9090 ip saddr != @home4 drop
         meta nfproto ipv6 tcp dport 9090 ip6 saddr != @home6 drop
         %s
-        iifname != lo tcp dport { 32500, 32501 } drop
+        iifname != lo tcp dport { 32500, 32501, 32502 } drop
         iifname != lo udp dport { 9999, 32412, 44201 } drop
     }
     chain output {
@@ -504,6 +510,79 @@ def plexamp_state():
         except (ValueError, KeyError, TypeError):
             pass
     return {"version": read(CALDERA + "/VERSION"), "linked": linked, "login": text, "job": job("streampi-caldera.service")}
+
+
+# --- podcasts -------------------------------------------------------------------
+
+def podcasts():
+    try:
+        return [d for d in json.loads(read(PODCASTS, "[]")) if isinstance(d.get("url"), str) and isinstance(d.get("title"), str)]
+    except (ValueError, AttributeError, TypeError):
+        return []
+
+
+def podcast_id(url):
+    return hashlib.sha256(url.encode()).hexdigest()[:12]
+
+
+def save_podcasts(found):
+    write(PODCASTS, json.dumps(found, indent=1) + "\n", 0o600)        # an address can hold a private key
+    shutil.chown(PODCASTS, "root", USER)
+    os.chmod(PODCASTS, 0o640)
+
+
+def cmd_podcasts():
+    """The list for the web panel. Addresses stay here: some hold a subscriber's private key."""
+    try:
+        info = json.loads(sh("runuser", "-u", USER, "--", "cat", PODCAST_CACHE + "/summary.json", timeout=5)[1])
+    except ValueError:
+        info = {}
+    out = []
+    for d in podcasts():
+        i = info.get(podcast_id(d["url"])) if isinstance(info, dict) else None
+        i = i if isinstance(i, dict) else {}
+        out.append({"id": podcast_id(d["url"]), "title": d["title"][:200], "site": re.sub(r"^https?://([^/]*).*", r"\1", d["url"])[:100],
+                    "episodes": int(i.get("episodes") or d.get("episodes") or 0), "latest": int(i.get("latest") or 0), "error": str(i.get("error") or "")[:200]})
+    return {"podcasts": sorted(out, key=lambda p: p["title"].lower())}
+
+
+def cmd_podcast_add(address):
+    """podcast-add ADDRESS: a stranger's file, so it is fetched and read as the player, boxed in."""
+    if len(address) > 2000 or not address.strip() or re.search(r"[\x00-\x1f\x7f]", address.strip()):
+        raise UserError("that isn't a web address")
+    if len(podcasts()) >= MAX_PODCASTS:
+        raise UserError("the list is full; remove a podcast first")
+    box = [a for p in ("User=" + USER, "NoNewPrivileges=yes", "CapabilityBoundingSet=", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes", "PrivateDevices=yes",
+                       "InaccessiblePaths=-/var/lib/streampi -/run/dbus -/etc/streampi", "ProtectProc=invisible", "RestrictNamespaces=yes", "MemoryMax=400M", "RuntimeMaxSec=150",
+                       "RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6", "SystemCallFilter=@system-service") for a in ("-p", p)]
+    # the address goes in through stdin, so it never shows up in the logs
+    code, out = sh("systemd-run", "--quiet", "--wait", "--pipe", "--collect", *box, OPT + "/bin/streampi-podcasts", "check", text=address.strip() + "\n", timeout=180)
+    try:
+        r = json.loads(out.strip().splitlines()[-1])
+        if "error" in r:
+            raise UserError(str(r["error"])[:300])
+        url, title, count = r["url"], re.sub(r"[\x00-\x1f\x7f]", " ", r["title"])[:200], int(r["episodes"])
+    except (ValueError, KeyError, IndexError, TypeError):
+        raise UserError("couldn't check that address")
+    if not isinstance(url, str) or not re.fullmatch(r"https?://[!-~]{1,2000}", url):
+        raise UserError("couldn't check that address")
+    with open(RUN + "/podcasts.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        found = podcasts()
+        if any(d["url"] == url for d in found):
+            raise UserError("%s is already on the list" % title)
+        save_podcasts(found + [{"url": url, "title": title, "episodes": count}])
+    return {"title": title, "episodes": count}
+
+
+def cmd_podcast_remove(ident):
+    with open(RUN + "/podcasts.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        found = podcasts()
+        left = [d for d in found if podcast_id(d["url"]) != ident]
+        if len(left) == len(found):
+            raise UserError("that podcast isn't on the list any more")
+        save_podcasts(left)
 
 
 def need_player(app):

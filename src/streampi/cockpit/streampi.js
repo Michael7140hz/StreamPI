@@ -3,7 +3,7 @@
 "use strict";
 
 const HELPER = "/opt/streampi/bin/streampi-helper";
-const TABS = ["player", "sound", "bluetooth", "screen", "updates", "system"];
+const TABS = ["player", "podcasts", "sound", "bluetooth", "screen", "updates", "system"];
 const $ = document.getElementById.bind(document);
 let st = null, tab = "player", busy = 0, admin = false;
 
@@ -178,6 +178,22 @@ async function refresh() {
 }
 
 const loaders = {
+    async podcasts() {
+        try {
+            const list = (await run("podcasts")).podcasts;
+            $("pod-note").textContent = list.length ? "New episodes are looked for every hour while Podcasts is open on the screen." : "None yet. Add one above, then open Podcasts on the screen.";
+            $("pod-open").hidden = !list.length || st.current === "podcasts";
+            $("pod-list").replaceChildren(...list.map(p => line(
+                make("td", { class: "pf-v6-c-table__td", text: p.title }, make("small", { text: [p.site, p.episodes + (p.episodes === 1 ? " episode" : " episodes"),
+                    p.latest ? "latest " + new Date(p.latest * 1000).toLocaleDateString() : ""].filter(Boolean).join(" · ") }),
+                p.error ? make("small", { class: "bad", text: "Last look failed: " + p.error }) : null),
+                cell(make("div", { class: "actions" }, button("Remove", "link", async e => {
+                    const b = e.currentTarget;
+                    if (await ask({ title: "Remove " + p.title + "?", text: "It disappears from the screen. You can add it again later.", ok: "Remove", danger: true }))
+                        act(b, "Removing…", p.title + " removed", "podcast-remove", p.id);
+                }))))));
+        } catch (ex) { say(ex.message, "bad"); }
+    },
     async sound() {
         try {
             const s = await run("sound");
@@ -251,6 +267,14 @@ function wire() {
         if (v === "off" && !await ask({ title: "Remove the Plex choices?", text: "Plexamp and Plex Web disappear from the list, and Caldera Music and its Plex sign-in are deleted. You can turn them on again here.", ok: "Remove", danger: true })) { put("plex", "on"); return; }
         act($("plex"), "Saving…", v === "off" ? "Plex removed" : "Plex choices shown", "plex", v);
     };
+    $("pod-form").onsubmit = async e => {
+        e.preventDefault();
+        const address = $("pod-url").value.trim();
+        if (!address) return;
+        const r = await act($("pod-add"), "Checking the feed…", "Added", "podcast-add", address);
+        if (r) { $("pod-url").value = ""; say("Added " + r.title + ", " + r.episodes + (r.episodes === 1 ? " episode" : " episodes"), "ok"); }
+    };
+    $("pod-open").onclick = () => act($("pod-open"), "Opening…", "Podcasts is open until the next restart", "switch", "podcasts");
     $("restart").onclick = () => act($("restart"), "Restarting the player…", "The player restarted", "restart");
     $("signout").onclick = async () => {
         const a = await ask({ title: "Sign out", text: "This deletes the saved sign-in from the Pi. You'll sign in again on the touchscreen.", ok: "Sign out", danger: true,

@@ -20,7 +20,7 @@ def load(name):
     return mod
 
 
-helper, screen = load("streampi-helper"), load("streampi-plexscreen")
+helper, screen, podcasts = load("streampi-helper"), load("streampi-plexscreen"), load("streampi-podcasts")
 helper.OPT = os.path.join(BIN, "..")
 
 
@@ -43,6 +43,32 @@ class LinkingCode(unittest.TestCase):
     def test_unknown_text_is_shown(self):
         got = screen.sign_in("Contacting plex.tv...\nPlease enter the code shown on your phone\n")
         self.assertEqual((got["code"], len(got["lines"])), ("", 2))
+
+
+class Feeds(unittest.TestCase):
+    """Feeds are strangers' files: read the good ones, refuse the rest, never crash."""
+    base = "https://example.com/dj/feed.xml"
+
+    def feed(self, item, head=""):
+        return (head + "<rss><channel><title>DJ &amp; Co</title>" + item + "</channel></rss>").encode()
+
+    def test_reads(self):
+        got = podcasts.parse(self.feed('<item><title><![CDATA[Mix <1>]]></title><guid>a</guid><pubDate>Fri, 04 Dec 2026 10:00:00 GMT</pubDate><itunes:duration>1:02:03</itunes:duration>'
+                                       '<enclosure url="a b.mp3?x=1&amp;y=2" type="audio/mpeg"/><description>&lt;p&gt;1. A&lt;br&gt;2. B&lt;/p&gt;</description></item>'), self.base)
+        e = got["episodes"][0]
+        self.assertEqual((got["title"], e["title"], e["length"], e["sound"], e["notes"]), ("DJ & Co", "Mix <1>", 3723, "https://example.com/dj/a%20b.mp3?x=1&y=2", "1. A\n2. B"))
+
+    def test_refused(self):
+        for data in (b"<html><body>x</body></html>", b"", self.feed(""), self.feed('<item><enclosure url="javascript:x" type="audio/mpeg"/></item>'),
+                     self.feed("", '<!DOCTYPE r [<!ENTITY a "aaaa">]>'), b"<rss>" + b"<a>" * 5000, b'<rss><a "' * 5000):
+            self.assertRaises(podcasts.Problem, podcasts.parse, data, self.base)
+
+    def test_addresses(self):
+        for url in ("file:///etc/passwd", "https://a:b@example.com/", "ftp://example.com/", "http://x/\r\ny", "http://exa mple.com:99999/"):
+            self.assertEqual(podcasts.web(url), "", url)
+        for url in ("http://127.0.0.1/", "http://192.168.1.1/", "http://[::1]/", "http://169.254.169.254/"):
+            self.assertRaises(podcasts.Problem, podcasts.public, url)
+        self.assertEqual(podcasts.find("feed://example.com/x"), "https://example.com/x")
 
 
 class Settings(unittest.TestCase):

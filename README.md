@@ -1,4 +1,4 @@
-# StreamPI 0.5.1
+# StreamPI 0.6.0
 
 Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
@@ -14,6 +14,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 <details>
 <summary>More of the settings page</summary>
 
+![Podcasts: adding feeds](docs/images/panel-podcasts.png)
 ![Sound: volume, output, volume limit, knob and DAC](docs/images/panel-sound.png)
 ![Bluetooth: pairing and connecting](docs/images/panel-bluetooth.png)
 ![Screen: rotation, size and resolution](docs/images/panel-screen.png)
@@ -26,7 +27,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 ## What it does
 
 - Opens one of 11 services at start: Amazon Music (default), Qobuz, Tidal, Deezer, Spotify,
-  SoundCloud, iHeartRadio, YouTube Music, Apple Music, Plexamp or Plex Web.
+  SoundCloud, iHeartRadio, YouTube Music, Apple Music, Podcasts, Plexamp or Plex Web.
 - Works with a USB media knob: turn for volume, press to play or pause.
 - Keeps the volume under a limit you choose.
 - Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth speakers and headphones.
@@ -93,7 +94,7 @@ StreamPI has been tested on **one** setup:
 | Tidal, YouTube Music and Apple Music: page opens | Deezer, Spotify, SoundCloud and iHeartRadio |
 | Volume with the knob | Pressing the knob to pause; Bluetooth |
 | Rotation, page size and the settings page | Raspberry Pi 5, Allo Katana, USB DACs, DSI screens |
-| Plexamp: starts and asks for its linking code | Plexamp: linking and playing |
+| Plexamp: starts and asks for its linking code | Plexamp: linking and playing; Podcasts |
 
 Playing Amazon Music used about 7% of the Pi 4's processor at 36 °C. Reports about other hardware are welcome.
 
@@ -112,9 +113,22 @@ It depends on what each service sends to a web browser on Linux.
 | YouTube Music | Up to 256 kbps with Premium |
 | Apple Music | Not lossless in a browser |
 | iHeartRadio | Depends on the station |
+| Podcasts | As the maker published it, often 128 to 320 kbps for DJ mixes |
 | Plexamp, Plex Web | Your own files |
 
 Chrome usually sends everything to the DAC at one rate, often 48 kHz, so don't expect bit-perfect output.
+
+## Podcasts
+
+![The list of shows, an episode's notes and the list of episodes](docs/images/podcasts-screens.png)
+
+1. On the settings page's Podcasts tab, paste the show's **RSS feed address** or its page on Apple Podcasts,
+   and choose Add.
+2. Choose Podcasts on the Player tab.
+
+It remembers where you stopped, and shows each episode's notes, often a mix's tracklist. The knob and media
+keys work as with the other services. Episodes are streamed, not stored. Feeds that need a user name and
+password, and feeds inside your home network, aren't supported. Shows that are only on Mixcloud can't be added: it doesn't appear to offer feeds.
 
 ## Plexamp
 

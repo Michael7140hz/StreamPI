@@ -7,7 +7,7 @@
 # For Raspberry Pi OS Lite 64-bit (Debian 13 trixie). Run it again to update: settings and
 # sign-ins are kept, and options you leave out stay as they are. Works over the trial too.
 # Undo with uninstall.sh. NAME is amazon, qobuz, tidal, deezer,
-# spotify, soundcloud, iheart, plex, youtube or apple (Plexamp is added later in the web panel).
+# spotify, soundcloud, iheart, podcasts, plex, youtube or apple (Plexamp is added later in the web panel).
 set -euo pipefail
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
 
@@ -119,7 +119,7 @@ os.symlink("streampi-blank", sys.argv[1] + "/default")
 PY
 
 install -m 0644 "$here/files/streampi-kiosk.pam" /etc/pam.d/streampi-kiosk
-install -m 0644 "$here"/files/streampi{,-firewall,-autoupdate,-bootupdate,-bt,-plexamp}.service "$here"/files/streampi-{auto,boot}update.timer /etc/systemd/system/
+install -m 0644 "$here"/files/streampi{,-firewall,-autoupdate,-bootupdate,-bt,-plexamp,-podcasts}.service "$here"/files/streampi-{auto,boot}update.timer /etc/systemd/system/
 install -m 0644 "$here/files/streampi-bt.dbus.conf" /etc/dbus-1/system.d/streampi-bt.conf
 [[ ! -d /etc/NetworkManager/dispatcher.d ]] ||
     install -m 0755 "$here/files/90-streampi-firewall" /etc/NetworkManager/dispatcher.d/90-streampi-firewall

@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Podcasts</title>
+<link rel="stylesheet" href="podcasts.css"><script src="podcasts.js" defer></script></head>
+<body>
+<main id="home"><h1>Podcasts</h1><div id="grid"></div>
+<div id="empty" hidden><p>Add podcasts on the Podcasts tab of the StreamPI page:</p><p><b>https://@HOST@.local:9090</b></p></div></main>
+<main id="show" hidden><header><button id="back" class="round" aria-label="All podcasts"><svg viewBox="0 0 24 24"><path d="M15 4l1.8 1.8L10.6 12l6.2 6.2L15 20l-8-8z"/></svg></button>
+<div class="names"><h1 id="show-title"></h1><p id="show-author"></p></div></header><div id="list"></div></main>
+<main id="full" hidden><img id="full-art" alt=""><div class="names"><button id="close" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M4 9l1.8-1.8L12 13.4l6.2-6.2L20 9l-8 8z"/></svg></button>
+<h1 id="full-title"></h1><p id="full-show"></p><p id="notes"></p></div></main>
+<footer id="bar" hidden>
+<div class="seek"><span id="at">0:00</span><input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position"><span id="left">0:00</span></div>
+<div class="row"><button id="open" aria-label="Show notes"><img id="art" alt=""><span class="names"><b id="title"></b><span id="from"></span></span></button>
+<button class="round" id="minus" aria-label="Back 30 seconds">−30</button>
+<button class="round main" id="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="icon" d="M7 4v16l13-8z"/></svg></button>
+<button class="round" id="plus" aria-label="Forward 30 seconds">+30</button></div></footer>
+<audio id="audio" preload="none"></audio>
+</body></html>

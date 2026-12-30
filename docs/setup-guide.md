@@ -120,6 +120,7 @@ Worth setting now:
 | Page | Setting |
 | --- | --- |
 | Player | The service that **opens on boot** |
+| Podcasts | Podcast addresses |
 | Sound | The **volume limit** and what pressing the knob does |
 | Screen | Rotation and the **size of buttons and text** (120–130% suits a 7-inch screen) |
 | Updates | Keep **at every start** on if you switch the Pi off between uses |

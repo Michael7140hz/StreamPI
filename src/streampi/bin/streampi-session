@@ -93,9 +93,11 @@ while [ $i -lt 30 ] && ! getent hosts "$host" >/dev/null; do i=$((i + 1)); sleep
 
 if [ "$APP" = plexamp ]; then     # its screen: linking code, "ready", then what is playing
     /opt/streampi/bin/streampi-plexscreen 9>&- &
-    i=0
-    while [ $i -lt 20 ] && ! curl -s -o /dev/null -m 2 "$URL"; do i=$((i + 1)); sleep 0.5; done
 fi
+case $URL in http://localhost:*)      # wait for the page's own server
+    i=0
+    while [ $i -lt 40 ] && ! curl -s -o /dev/null -m 2 "$URL"; do i=$((i + 1)); sleep 0.5; done ;;
+esac
 
 quick=0
 while alive; do

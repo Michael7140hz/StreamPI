@@ -6,7 +6,7 @@ s=src/streampi ver=$(cat src/streampi/VERSION)
 shellcheck $s/install.sh $s/uninstall.sh $s/bin/streampi-{key,session,plexamp} $s/files/90-streampi-firewall tools/*.sh
 python3 - <<'P'
 import ast, json
-for f in ("bin/streampi-helper", "bin/streampi-plexscreen"):
+for f in ("bin/streampi-helper", "bin/streampi-plexscreen", "bin/streampi-podcasts"):
     ast.parse(open("src/streampi/" + f).read())
 for f in ("files/services.json", "files/policy.json", "cockpit/manifest.json"):
     json.load(open("src/streampi/" + f))
@@ -14,6 +14,8 @@ json.load(open("docs/sbom.spdx.json"))
 P
 node --check $s/cockpit/streampi.js
 node --check $s/cockpit/theme.js
+node --check $s/files/podcasts.js
+if grep -nE "^(import|from) .*(xml|expat|HTMLParser)" $s/bin/streampi-podcasts; then echo "podcast feeds must not go through expat (see MAINTAINERS.md)" >&2; exit 1; fi
 if grep -nE "(src|href)=\"(https?:)?//|url\([\"']?(https?:)?//|@import" $s/cockpit/*.{html,css}; then echo "the settings page must not load anything from the internet" >&2; exit 1; fi
 python3 -c 'import ast; ast.parse(open("tools/build-css.py").read())'
 xmllint --noout $s/files/rc.xml $s/files/menu.xml

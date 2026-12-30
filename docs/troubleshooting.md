@@ -65,6 +65,16 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Finds no music | The Plex server must be on the home network, on port 32400 |
 | Anything else | `sudo journalctl -b -u streampi-plexamp -u streampi-caldera --no-pager \| tail -40` |
 
+## Podcasts
+
+| What you see | What to do |
+| --- | --- |
+| "That is a web page, not a podcast feed" | Look on the show's site for a link named RSS, or paste its Apple Podcasts address |
+| "It wants a sign-in" | Feeds with a user name and password aren't supported. A private address with a key in it is |
+| "That feed has no episodes with sound" | It holds only articles or video |
+| A new episode is missing | Feeds are looked at every hour while Podcasts is open; Player > Restart player looks at once |
+| "Couldn't play this" | Try another episode; the show may have removed the file |
+
 ## Bluetooth
 
 | Problem | Try |

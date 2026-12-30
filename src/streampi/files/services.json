@@ -8,6 +8,7 @@
   "iheart": {"name": "iHeartRadio", "url": "https://www.iheart.com/", "allow": ["https://iheart.com", "https://iheartradio.com", "https://imasdk.googleapis.com", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "live radio; quality depends on the station"},
   "youtube": {"name": "YouTube Music", "url": "https://music.youtube.com/", "allow": ["https://youtube.com", "https://accounts.google.com", "https://myaccount.google.com"], "quality": "up to 256 kbps with Premium"},
   "apple": {"name": "Apple Music", "url": "https://music.apple.com/", "allow": ["https://apple.com"], "quality": "not lossless in a browser"},
+  "podcasts": {"name": "Podcasts", "url": "http://localhost:32502/", "allow": ["http://localhost:32502"], "quality": "DJ mixes and shows from the feeds on the Podcasts tab", "player": "podcasts"},
   "plexamp": {"name": "Plexamp", "url": "http://localhost:32501/", "allow": ["http://localhost:32501", "http://localhost:32500", "https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "play to this Pi from Plexamp on your phone or computer", "lan": [32400], "player": "caldera", "group": "plex"},
   "plex": {"name": "Plex Web", "url": "https://app.plex.tv/desktop/", "allow": ["https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "your own library; made for large screens", "lan": [32400], "localnet": "https://app.plex.tv", "group": "plex"}
 }

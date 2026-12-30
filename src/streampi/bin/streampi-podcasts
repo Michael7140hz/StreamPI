@@ -1,0 +1,442 @@
+#!/usr/bin/python3 -I
+"""Podcasts on the touchscreen.
+
+    streampi-podcasts          serve http://localhost:32502 to the player's own Chrome
+    streampi-podcasts check    read an address from stdin, answer with what it is (JSON)
+
+The addresses come from /etc/streampi/podcasts.json, which only streampi-helper changes. Feeds are
+files from strangers, so this runs boxed in (streampi-podcasts.service) and reads them with the
+small reader below: the usual XML library, expat, has open memory flaws in Debian 13. Chrome
+fetches sound and pictures itself.
+"""
+import codecs
+import concurrent.futures
+import datetime
+import email.utils
+import hashlib
+import html
+import http.client
+import http.server
+import ipaddress
+import json
+import os
+import re
+import socket
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+
+LIST = "/etc/streampi/podcasts.json"
+FILES = "/opt/streampi/files/"
+CACHE = os.environ.get("CACHE_DIRECTORY", "/var/cache/streampi-podcasts")
+PORT = 32502
+MAX_FEED = 12 << 20
+MAX_EPISODES = 300
+EVERY = 3600
+AUDIO = (".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac")
+PAGES = {"/": ("podcasts.html", "text/html"), "/podcasts.js": ("podcasts.js", "text/javascript"), "/podcasts.css": ("podcasts.css", "text/css")}
+
+
+class Problem(Exception):
+    """Something to tell the user."""
+
+
+# --- addresses ----------------------------------------------------------------
+
+def web(url, base=""):
+    """A clean http(s) address, or "" for anything else."""
+    url = (url or "").strip().replace(" ", "%20")       # some feeds have spaces in them
+    if len(url) > 2000 or re.search(r"[\x00-\x20\x7f\"'<>\\^`{|}]", url):
+        return ""
+    try:
+        p = urllib.parse.urlsplit(urllib.parse.urljoin(base, url) if base else url)
+        if p.scheme not in ("http", "https") or not p.hostname or p.username is not None or p.password is not None:
+            return ""
+        p.port      # raises when it isn't a number
+        host = p.hostname.encode("idna").decode()
+    except (ValueError, UnicodeError):
+        return ""
+    if ":" in host:
+        host = "[%s]" % host
+    return urllib.parse.urlunsplit((p.scheme, host + (":%d" % p.port if p.port else ""), urllib.parse.quote(p.path, safe="/%:@!$&'()*+,;=~-._") or "/", p.query, ""))
+
+
+def public(url):
+    """Refuse addresses inside the home network. The firewall refuses them too, whatever a name says later."""
+    p = urllib.parse.urlsplit(url)
+    try:
+        found = {a[4][0].split("%")[0] for a in socket.getaddrinfo(p.hostname, p.port or (443 if p.scheme == "https" else 80), type=socket.SOCK_STREAM)}
+    except (OSError, UnicodeError):
+        raise Problem("couldn't find %s; check the address and the internet connection" % p.hostname)
+    if not all(ipaddress.ip_address(a).is_global for a in found):
+        raise Problem("that address is inside the home network; only podcasts on the internet can be added")
+
+
+class Redirects(urllib.request.HTTPRedirectHandler):
+    max_redirections = 8
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        to = web(newurl)
+        if not to:
+            raise Problem("the address leads somewhere odd")
+        public(to)
+        return super().redirect_request(req, fp, code, msg, headers, to)
+
+
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), Redirects())
+
+
+def download(url, headers=None):
+    """(final address, headers, bytes), or None when nothing changed since last time."""
+    public(url)
+    req = urllib.request.Request(url, headers={"User-Agent": "StreamPI podcast player", "Accept": "application/rss+xml, application/atom+xml, application/xml;q=0.9, */*;q=0.5",
+                                               "Accept-Encoding": "gzip", **(headers or {})})
+    end = time.monotonic() + 90
+    try:
+        with opener.open(req, timeout=20) as r:
+            unzip = zlib.decompressobj(31) if r.headers.get("Content-Encoding", "").lower() == "gzip" else None
+            data = bytearray()
+            while block := r.read1(65536):
+                data += unzip.decompress(block, MAX_FEED + 1 - len(data)) if unzip else block
+                if len(data) > MAX_FEED or (unzip and unzip.unconsumed_tail):
+                    raise Problem("that feed is too large")
+                if time.monotonic() > end:
+                    raise Problem("that site is too slow")
+            return web(r.geturl()) or url, r.headers, bytes(data)
+    except urllib.error.HTTPError as ex:
+        if ex.code == 304:
+            return None
+        raise Problem("the site answered with error %d" % ex.code + (" (it wants a sign-in)" if ex.code in (401, 403) else ""))
+    except (OSError, http.client.HTTPException, zlib.error, ValueError):
+        raise Problem("couldn't download it from %s" % urllib.parse.urlsplit(url).hostname)
+
+
+# --- the feed reader ------------------------------------------------------------
+
+TAG = re.compile(r"<(/?)([A-Za-z_][\w:.-]*)((?:[^<>\"']|\"[^\"]*\"|'[^']*')*)>")
+ATTRIBUTE = re.compile(r"([A-Za-z_][\w:.-]*)\s*=\s*(?:\"([^\"]*)\"|'([^']*)')")
+
+
+def decode(data):
+    m = re.match(rb"\s*<\?xml[^>]{0,200}?encoding\s*=\s*[\"']([A-Za-z0-9._-]{1,40})", data[:400])
+    name = "utf-16" if data[:2] in (b"\xff\xfe", b"\xfe\xff") else m.group(1).decode() if m else "utf-8"
+    try:
+        name = codecs.lookup(name).name
+    except LookupError:
+        name = "utf-8"
+    if not re.fullmatch(r"utf-8|utf-16|ascii|iso8859-\d+|cp125\d|koi8-r|shift_jis|euc_jp|euc_kr|gb2312|gbk|gb18030|big5", name):
+        name = "utf-8"
+    return data.decode(name, "replace").lstrip("\ufeff")
+
+
+def pieces(text):
+    """Yield ("open", name, attributes), ("close", name, None) and ("text", words, None). Forgiving, like a browser."""
+    i = 0
+    while i < len(text):
+        if text[i] != "<":
+            j = text.find("<", i)
+            j = len(text) if j < 0 else j
+            yield "text", html.unescape(text[i:j]), None
+            i = j
+            continue
+        for start, stop in (("<![CDATA[", "]]>"), ("<!--", "-->"), ("<?", "?>"), ("<!", ">")):
+            if text.startswith(start, i):
+                j = text.find(stop, i)
+                if j < 0:
+                    return
+                if stop == "]]>":
+                    yield "text", text[i + 9:j], None
+                elif stop == ">" and "[" in text[i:j]:
+                    raise Problem("that feed uses a part of XML that isn't accepted here")
+                i = j + len(stop)
+                break
+        else:
+            m = TAG.match(text, i, i + 20000)
+            if not m:
+                i += 1
+                continue
+            name = m.group(2).lower()
+            if m.group(1):
+                yield "close", name, None
+            else:
+                yield "open", name, {k.lower(): html.unescape(a or b) for k, a, b in ATTRIBUTE.findall(m.group(3))}
+                if m.group(3).rstrip().endswith("/"):
+                    yield "close", name, None
+            i = m.end()
+
+
+def plain(text, limit):
+    """Notes without their HTML."""
+    text = text[:40000]
+    if "<" in text:
+        text = re.sub(r"<(?:br|/p|/li|/div|/h[1-6])\b[^<>]*>", "\n", text, flags=re.I)
+        text = html.unescape(re.sub(r"</?[A-Za-z!][^<>]*>", "", text))
+    text = re.sub(r"[^\S\n]+", " ", re.sub(r"[\x00-\x09\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", text))
+    return re.sub(r" ?\n ?(?:\n ?)+", "\n\n", text).strip()[:limit]
+
+
+def when(text):
+    """Seconds since 1970 from either kind of date, or 0."""
+    for read in (email.utils.parsedate_to_datetime, lambda t: datetime.datetime.fromisoformat(t.replace("Z", "+00:00"))):
+        try:
+            d = read(text.strip())
+            return max(0, int((d if d.tzinfo else d.replace(tzinfo=datetime.timezone.utc)).timestamp()))
+        except (ValueError, TypeError, IndexError, OverflowError):
+            pass
+    return 0
+
+
+def length(text):
+    m = re.fullmatch(r"(?:(?:([0-9]{1,3}):)?([0-9]{1,3}):)?([0-9]{1,6})(?:\.[0-9]+)?", text.strip(), re.A)
+    return int(m[1] or 0) * 3600 + int(m[2] or 0) * 60 + int(m[3]) if m else 0
+
+
+def parse(data, url, name=""):
+    """The show and its episodes, from RSS or Atom. url: where it came from; name: goes into the episodes' ids."""
+    ident = name
+    text = decode(data)
+    show, items, item, stack, words, seen = {}, [], None, [], [], False
+    for kind, name, attributes in pieces(text):
+        if kind == "text":
+            if stack and len(words) < 5000:
+                words.append(name)
+        elif kind == "open":
+            stack.append(name)
+            words = []
+            if len(stack) > 100 or len(items) > 5000:
+                raise Problem("that feed is too large")
+            if name in ("rss", "feed", "rdf:rdf"):
+                seen = True
+            into = show if item is None else item
+            if name in ("item", "entry"):
+                item = {}
+            elif name in ("enclosure", "media:content") or (name in ("link", "atom:link") and attributes.get("rel") == "enclosure"):
+                link, sort = attributes.get("url") or attributes.get("href"), attributes.get("type", "").lower()
+                path = urllib.parse.urlsplit(web(link, url)).path.lower()
+                if item is not None and path and "sound" not in item and (sort.startswith("audio/") or path.endswith(AUDIO)):
+                    item["sound"] = web(link, url)
+            elif name in ("itunes:image", "media:thumbnail"):
+                into.setdefault("picture", web(attributes.get("href") or attributes.get("url"), url))
+        elif name in stack[-10:]:
+            while stack.pop() != name:
+                pass
+            value = "".join(words).strip()
+            words = []
+            if name in ("item", "entry"):
+                if item and item.get("sound"):
+                    items.append(item)
+                item = None
+            elif stack and value:
+                into = show if item is None else item
+                if stack[-1] in ("item", "entry", "channel", "feed"):
+                    into.setdefault(name, value[:40000])
+                elif stack[-1] == "image" and name == "url" and item is None:
+                    show.setdefault("logo", web(value, url))
+                elif stack[-1] in ("author", "atom:author") and name in ("name", "atom:name"):
+                    into.setdefault("author", value)
+    if not seen:
+        raise Problem("that is a web page, not a podcast feed; look for its RSS link" if re.search(r"<html\b", text[:5000], re.I) else "that isn't a podcast feed")
+    if not items:
+        raise Problem("that feed has no episodes with sound")
+    name = plain(show.get("title", ""), 200) or urllib.parse.urlsplit(url).hostname
+    episodes = []
+    for i in items:
+        mark = i.get("guid") or i.get("id") or i["sound"]
+        notes = max((i.get(k, "") for k in ("content:encoded", "description", "itunes:summary", "content", "summary")), key=len)
+        episodes.append({"id": hashlib.sha256((ident + "\n" + mark).encode()).hexdigest()[:16], "title": plain(i.get("title", ""), 300) or "Untitled",
+                         "sound": i["sound"], "picture": i.get("picture", ""), "date": when(i.get("pubdate") or i.get("published") or i.get("updated") or i.get("dc:date") or ""),
+                         "length": length(i.get("itunes:duration", "")), "notes": plain(notes, 6000)})
+    if all(e["date"] for e in episodes):
+        episodes.sort(key=lambda e: -e["date"])
+    return {"title": name, "author": plain(show.get("itunes:author") or show.get("author") or "", 200), "picture": show.get("picture") or show.get("logo") or "",
+            "episodes": episodes[:MAX_EPISODES]}
+
+
+# --- adding one -------------------------------------------------------------------
+
+def find(text):
+    """What the user pasted: a feed address, or a show's page on Apple Podcasts."""
+    text = text.strip()
+    text = re.sub(r"(?i)^(feed|itpc|pcast|podcast):(//)?(?=https?://)", "", text)
+    text = re.sub(r"(?i)^(feed|itpc|pcast|podcast)://", "https://", text)
+    if not re.match(r"(?i)[a-z][a-z0-9+.-]*:", text) or re.match(r"[^/]+:\d+(/|$)", text):
+        text = "https://" + text
+    url = web(text)
+    if not url:
+        raise Problem("that isn't a web address")
+    p = urllib.parse.urlsplit(url)
+    if p.hostname in ("podcasts.apple.com", "itunes.apple.com"):
+        m = re.search(r"/id([0-9]{1,15})(?:/|$)", p.path)
+        if not m:
+            raise Problem("open the show itself on Apple Podcasts and copy that address")
+        try:
+            url = web(json.loads(download("https://itunes.apple.com/lookup?entity=podcast&id=" + m[1])[2])["results"][0]["feedUrl"])
+        except (ValueError, KeyError, IndexError, TypeError):
+            url = ""
+        if not url:
+            raise Problem("Apple doesn't give out this show's feed address")
+    return url
+
+
+def check(text):
+    url = find(text)
+    final, _, data = download(url)
+    show = parse(data, final)
+    return {"url": url, "title": show["title"], "episodes": len(show["episodes"])}
+
+
+# --- keeping them fresh ------------------------------------------------------------
+
+shows, lock, wake = {}, threading.Lock(), threading.Event()
+
+
+def key(url):
+    return hashlib.sha256(url.encode()).hexdigest()[:12]
+
+
+def listed():
+    """The addresses on the list; the helper has checked them, but check again."""
+    try:
+        with open(LIST, encoding="utf-8") as f:
+            found = json.load(f)
+        return {key(d["url"]): {"url": d["url"], "title": str(d.get("title", ""))[:200]} for d in found[:100] if web(d["url"]) == d["url"]}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {}
+
+
+def store(path, value):
+    fd, tmp = tempfile.mkstemp(dir=CACHE)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    os.replace(tmp, path)
+
+
+def update(name, url):
+    """Fetch one feed. A failure keeps the episodes from last time."""
+    with lock:
+        old = shows.get(name, {})
+    new = dict(old, checked=int(time.time()), error="")
+    try:
+        ask = {k: old[v] for k, v in (("If-None-Match", "etag"), ("If-Modified-Since", "modified")) if old.get(v)}
+        got = download(url, ask)
+        if got:
+            final, headers, data = got
+            clean = lambda h: v if re.fullmatch(r"[\x20-\x7e]{1,200}", v := headers.get(h) or "") else ""
+            new.update(parse(data, final, name), etag=clean("ETag"), modified=clean("Last-Modified"))
+    except Problem as ex:
+        new["error"] = str(ex)
+    except Exception as ex:      # one odd feed must not stop the others
+        new["error"] = "couldn't read it (%s)" % type(ex).__name__
+    with lock:
+        shows[name] = new
+    try:
+        store("%s/%s.json" % (CACHE, name), new)
+    except OSError:
+        pass
+
+
+def load():
+    for name in listed():
+        try:
+            with open("%s/%s.json" % (CACHE, name), encoding="utf-8") as f:
+                d = json.load(f)
+            if isinstance(d.get("episodes", []), list):
+                shows[name] = d
+        except (OSError, ValueError, AttributeError):
+            pass
+
+
+def keep_fresh():
+    first = True
+    while True:
+        now, want = time.time(), listed()
+        with lock:
+            for name in set(shows) - set(want):
+                del shows[name]
+                try:
+                    os.unlink("%s/%s.json" % (CACHE, name))
+                except OSError:
+                    pass
+            # failures are tried again sooner; the Pi may just have started without a network
+            due = [n for n in want if first or n not in shows or not 0 <= now - shows[n].get("checked", 0) < (120 if shows[n].get("error") else EVERY)]
+        first = False
+        with concurrent.futures.ThreadPoolExecutor(3) as pool:
+            list(pool.map(lambda n: update(n, want[n]["url"]), due))
+        if due:
+            with lock:
+                summary = {n: {"episodes": len(s.get("episodes", [])), "latest": max([e["date"] for e in s.get("episodes", [])] or [0]), "error": s.get("error", ""), "checked": s.get("checked", 0)} for n, s in shows.items()}
+            try:
+                store(CACHE + "/summary.json", summary)
+            except OSError:
+                pass
+        wake.wait(5)
+        wake.clear()
+
+
+# --- the page ------------------------------------------------------------------------
+
+def overview():
+    out = []
+    with lock:
+        for name, d in listed().items():
+            s = shows.get(name, {})
+            e = s.get("episodes", [])
+            out.append({"id": name, "title": s.get("title") or d["title"], "author": s.get("author", ""), "picture": s.get("picture", ""), "episodes": len(e),
+                        "latest": e[0]["date"] if e else 0, "loading": not s, "error": s.get("error", "") if not e else ""})
+    return sorted(out, key=lambda s: -s["latest"])
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version, sys_version = "StreamPI", ""
+    timeout = 30
+
+    def reply(self, status, kind, body):
+        self.send_response(status)
+        for k, v in (("Content-Type", kind + "; charset=utf-8"), ("Content-Length", str(len(body))), ("Cache-Control", "no-store"), ("X-Content-Type-Options", "nosniff"),
+                     ("Referrer-Policy", "no-referrer"), ("Cross-Origin-Resource-Policy", "same-origin"),
+                     ("Content-Security-Policy", "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src http: https:; media-src http: https:; "
+                                                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'")):
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        if self.headers.get("Host") != "localhost:%d" % PORT:       # no other web page may read this one
+            return self.reply(403, "text/plain", b"no")
+        if path in PAGES:
+            with open(FILES + PAGES[path][0], "rb") as f:
+                return self.reply(200, PAGES[path][1], f.read().replace(b"@HOST@", html.escape(os.uname().nodename).encode()))
+        if path == "/shows":
+            return self.reply(200, "application/json", json.dumps(overview()).encode())
+        if path == "/show":
+            with lock:
+                s = shows.get(query)
+                if s and s.get("episodes"):
+                    return self.reply(200, "application/json", json.dumps({k: s[k] for k in ("title", "author", "picture", "episodes")}).encode())
+        self.reply(404, "text/plain", b"nothing here")
+
+    def log_message(self, *args):
+        pass
+
+
+def main(argv):
+    if argv == ["check"]:
+        try:
+            answer = check(sys.stdin.readline(4000))
+        except Problem as ex:
+            answer = {"error": str(ex)}
+        print(json.dumps(answer))
+        return
+    load()
+    threading.Thread(target=keep_fresh, daemon=True).start()
+    http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

@@ -35,6 +35,8 @@ knob, media keys ──> labwc ──> streampi-key
 | `bin/streampi-key` | same | Volume, knob and media keys |
 | `bin/streampi-plexamp` | same | Links and starts Caldera Music |
 | `bin/streampi-plexscreen` | same | Serves the Plexamp screen on `localhost:32501` |
+| `bin/streampi-podcasts` | same | Fetches feeds and serves the podcast screen on `localhost:32502`; also checks new addresses |
+| `files/podcasts.*` | `/opt/streampi/files/` | The podcast screen |
 | `files/services.json` | `/opt/streampi/files/` | The services: address, allowed sites, notes |
 | `files/policy.json`, `rc.xml` | same | Templates for Chrome's policy and labwc |
 | `files/*.service`, `*.timer` | `/etc/systemd/system/` | Units |
@@ -46,6 +48,8 @@ knob, media keys ──> labwc ──> streampi-key
 | `/etc/streampi/streampi.conf` | Settings |
 | `/etc/streampi/update.conf` | Where the settings page gets new versions |
 | `/var/lib/streampi/apps/SERVICE/` | One Chrome profile per service, with its sign-in |
+| `/etc/streampi/podcasts.json` | Podcast addresses. Some hold a subscriber's private key: never log or show them |
+| `/var/cache/streampi-podcasts/` | Episodes from the last look; safe to delete |
 | `/var/lib/streampi/volume` | The volume |
 | `/var/lib/bluetooth/` | Paired speakers |
 | `/var/lib/streampi/caldera/` | Caldera's sign-in and cache |
@@ -119,6 +123,17 @@ services' own pages; those belong to them.
 | Cockpit, PipeWire and other apt parts | Update runs | [Cockpit](https://security-tracker.debian.org/tracker/source-package/cockpit), [PipeWire](https://security-tracker.debian.org/tracker/source-package/pipewire) |
 | **BlueZ in `bt/`** | **Only a new StreamPI package** | [BlueZ](https://security-tracker.debian.org/tracker/source-package/bluez) |
 | Caldera Music | Update runs | [Release notes](https://forums.plex.tv/t/caldera-music-release-notes/939620) |
+
+### Podcasts
+
+- `streampi-podcasts.service` runs only while Podcasts is open. Chrome gets sound and covers straight from the
+  podcast's host; the site list doesn't stop that, as it covers pages, not sound and pictures. Positions are kept in Chrome's
+  profile for Podcasts.
+- Feeds are strangers' files. Keep the reader in Python: expat, which Python's XML modules use, had about a dozen
+  open flaws in Debian 13 at the time of writing. `tools/check.sh` refuses such imports.
+- Everything from a feed is set with `textContent`, and the page's Content-Security-Policy allows no inline script.
+- Adding an address runs the reader in the same kind of box through `systemd-run`; root only sees its short answer.
+- Addresses in the home network are refused twice: by `public()` and by the firewall.
 
 ### The settings page's look
 
