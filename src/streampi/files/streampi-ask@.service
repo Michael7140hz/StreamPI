@@ -1,0 +1,12 @@
+# One request from the home menu: "open NAME", nothing else. See cmd_asked in streampi-helper.
+[Unit]
+Description=StreamPI home menu request
+CollectMode=inactive-or-failed
+
+[Service]
+ExecStart=/opt/streampi/bin/streampi-helper asked
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=30
+RuntimeMaxSec=180

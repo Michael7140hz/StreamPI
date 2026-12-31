@@ -10,7 +10,7 @@ import os
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SRC = "src/streampi/"
 VERSION = open(SRC + "VERSION").read().strip()
-REVIEWED = "2026-12-30"
+REVIEWED = "2026-12-31"
 REPO = "https://github.com/Michael7140hz/StreamPI"
 DEB = "https://packages.debian.org/trixie/"
 
@@ -31,6 +31,9 @@ INSTALLED = [
     ("wlr-randr", "trixie", "MIT", DEB + "wlr-randr", "Screen rotation and resolution."),
     ("squeekboard", "trixie", "GPL-3.0-or-later", DEB + "squeekboard", "On-screen keyboard."),
     ("librsvg, Adwaita icons", "trixie", "LGPL-2.1-or-later AND (LGPL-3.0-only OR CC-BY-SA-3.0)", DEB + "librsvg2-common", "Pictures on the keyboard's keys. Only opens its own files; web pages use Chrome's. Debian's tracker lists no open CVE for trixie."),
+    ("GTK 3, PyGObject", "trixie", "LGPL-2.1-or-later", DEB + "gir1.2-gtk-3.0", "The house button and home menu."),
+    ("gtk-layer-shell", "trixie", "MIT", DEB + "gir1.2-gtklayershell-0.1", "Keeps the home menu above other windows."),
+    ("Mutagen", "trixie", "GPL-2.0-or-later", DEB + "python3-mutagen", "Reads the tags of music files. Written in Python."),
     ("wob", "trixie", "ISC", DEB + "wob", "Volume bar."),
     ("playerctl", "trixie", "LGPL-3.0-or-later", DEB + "playerctl", "Play, pause and skip."),
     ("PipeWire (pipewire-alsa, libspa-0.2-bluetooth)", "trixie", "MIT", DEB + "pipewire", "See the CVE review. pipewire-pulse is left out on purpose."),
@@ -53,6 +56,8 @@ CVES = [
     ("Bundled BlueZ", "CVE-2026-19774, -75032, -80185, -80186, -85218, -105460", "Fixed", "Debian lists them as fixed in 5.88, and the official source has the fixes. Its trixie version, 5.82, still has them, which is why it isn't used."),
     ("Bundled BlueZ", "No CVE known: use-after-free in AVDTP", "Open", "In the audio part, when a connection drops. Fixed after 5.88 in BlueZ commit 43de1efcb; will come with the next release. Only pair devices you trust."),
     ("PatternFly", "None known", "None", "Styles only, no code runs. Served by Cockpit from the Pi itself; nothing is loaded from the internet."),
+    ("Linux file system drivers", "Changes often", "Limited", "A hostile drive could attack the kernel when it is mounted. Only the drive chosen in the settings is ever mounted, read-only. Kernel updates come with the update runs."),
+    ("Mutagen, gtk-layer-shell, PyGObject, GTK 3", "None open", "None", "Debian lists no open CVE for them in trixie. Mutagen runs in a box without network."),
     ("expat (Debian)", "CVE-2026-118370, -124317, -141595, -141596 and others", "Open", "No fix in Debian 13 yet. Podcast feeds don't go through it. The Plexamp screen uses it for answers from your own Plex server and Caldera only."),
     ("Python (Debian)", "CVE-2026-103995, -147483", "Open", "Minor: a podcast's site could send misleading sizes. Downloads are capped at 12 MB and the service at 400 MB of memory."),
     ("Python (Debian)", "CVE-2026-15308", "Not used", "In html.parser, which nothing here uses."),

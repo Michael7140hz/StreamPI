@@ -39,7 +39,7 @@ MAX_FEED = 12 << 20
 MAX_EPISODES = 300
 EVERY = 3600
 AUDIO = (".mp3", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".wav", ".flac")
-PAGES = {"/": ("podcasts.html", "text/html"), "/podcasts.js": ("podcasts.js", "text/javascript"), "/podcasts.css": ("podcasts.css", "text/css")}
+PAGES = {"/": ("podcasts.html", "text/html"), "/podcasts.js": ("podcasts.js", "text/javascript"), "/podcasts.css": ("podcasts.css", "text/css"), "/none.svg": ("none.svg", "image/svg+xml")}
 
 
 class Problem(Exception):
@@ -391,6 +391,16 @@ def overview():
     return sorted(out, key=lambda s: -s["latest"])
 
 
+def home_side():
+    """Which top corner the home button covers; the page keeps clear of it."""
+    try:
+        with open("/run/streampi/menu.json", encoding="utf-8") as f:
+            side = json.load(f)["button"]
+    except (OSError, ValueError, KeyError, TypeError):
+        side = ""
+    return "home-" + side if side in ("left", "right") else ""
+
+
 class Handler(http.server.BaseHTTPRequestHandler):
     server_version, sys_version = "StreamPI", ""
     timeout = 30
@@ -411,7 +421,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
             return self.reply(403, "text/plain", b"no")
         if path in PAGES:
             with open(FILES + PAGES[path][0], "rb") as f:
-                return self.reply(200, PAGES[path][1], f.read().replace(b"@HOST@", html.escape(os.uname().nodename).encode()))
+                return self.reply(200, PAGES[path][1], f.read().replace(b"@HOST@", html.escape(os.uname().nodename).encode()).replace(b"@HOME@", home_side().encode()))
         if path == "/shows":
             return self.reply(200, "application/json", json.dumps(overview()).encode())
         if path == "/show":

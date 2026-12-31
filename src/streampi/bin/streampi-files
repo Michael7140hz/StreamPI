@@ -1,0 +1,150 @@
+#!/usr/bin/python3 -I
+"""The file manager on the Music tab: looks after /srv/music, the SD card's music folder.
+
+    streampi-files list FOLDER            what is in it, and the free space
+    streampi-files plan                   stdin: {"folder", "files": [[path, size]...]}; makes the folders an
+                                          upload needs and answers which files are there already
+    streampi-files rename PATH NEWNAME
+    streampi-files delete                 stdin: [path...]
+
+Runs with the rights of whoever is signed in to Cockpit, never as root; Cockpit itself writes the
+uploaded files, with the same rights. Paths are relative to the music folder and may not leave it.
+"""
+import json
+import os
+import pwd
+import re
+import shutil
+import sys
+
+ROOT = "/srv/music"
+SPARE = 500 << 20       # a full SD card would stop the Pi from working
+
+
+class Problem(Exception):
+    pass
+
+
+def good(name):
+    return bool(name) and not name.startswith(".") and "/" not in name and not re.search(r"[\x00-\x1f\x7f]", name) and len(name.encode("utf-8", "surrogatepass")) <= 200
+
+
+def place(rel):
+    """The full path of something in the music folder; links that lead out of it are refused."""
+    parts = [p for p in rel.split("/") if p]
+    if len(parts) > 20 or not all(good(p) for p in parts):
+        raise Problem("that name can't be used")
+    path = os.path.join(ROOT, *parts)
+    if os.path.realpath(os.path.dirname(path) if parts else path) != (os.path.dirname(path) if parts else ROOT) or os.path.islink(path):
+        raise Problem("that is a link to somewhere else")
+    return path
+
+
+def room():
+    d = shutil.disk_usage(ROOT)
+    return max(0, d.free - SPARE)
+
+
+def cmd_list(folder):
+    path = place(folder)
+    if not os.path.isdir(path):
+        raise Problem("that folder is gone")
+    out = []
+    for e in os.scandir(path):
+        if good(e.name) and not e.is_symlink():
+            if e.is_dir():
+                try:
+                    count = sum(1 for x in os.scandir(e.path) if good(x.name))
+                except OSError:
+                    count = 0
+                out.append({"name": e.name, "dir": True, "count": count})
+            elif e.is_file():
+                out.append({"name": e.name, "dir": False, "size": e.stat().st_size})
+    out.sort(key=lambda e: (not e["dir"], [int(p) if p.isdigit() else p for p in re.split(r"([0-9]+)", e["name"].lower())]))
+    try:
+        owner = pwd.getpwuid(os.stat(path).st_uid).pw_name
+    except KeyError:
+        owner = "another account"
+    return {"entries": out[:5000], "more": len(out) > 5000, "free": room(), "writable": os.access(path, os.W_OK | os.X_OK), "owner": owner}
+
+
+def cmd_plan():
+    want = json.load(sys.stdin)
+    base = place(want["folder"])
+    if not os.path.isdir(base):
+        raise Problem("that folder is gone")
+    have, need = [], 0
+    for n, (rel, size) in enumerate(want["files"]):
+        path = place(want["folder"] + "/" + rel)
+        try:
+            if os.path.isdir(path):
+                raise Problem("there is a folder with the name of a file: %s" % rel)
+            if os.stat(path).st_size == size:
+                have.append(n)
+                continue
+        except FileNotFoundError:
+            pass
+        need += size
+    if need > room():
+        raise Problem("not enough space on the SD card: this needs %.1f GB, and %.1f GB can be used" % (need / 1e9, room() / 1e9))
+    for d in sorted({os.path.dirname(rel) for rel, _ in want["files"]} - {""}):
+        made = base
+        for part in d.split("/"):
+            made = os.path.join(made, part)
+            if not os.path.isdir(made):
+                os.mkdir(made)
+                os.chmod(made, 0o755)
+    return {"have": have}
+
+
+def cmd_newfolder(folder, name):
+    if not good(name):
+        raise Problem("that name can't be used")
+    path = place(folder + "/" + name)
+    os.mkdir(path)
+    os.chmod(path, 0o755)
+
+
+def cmd_rename(rel, name):
+    path = place(rel)
+    if path == ROOT or not good(name):
+        raise Problem("that name can't be used")
+    new = os.path.join(os.path.dirname(path), name)
+    if os.path.lexists(new):
+        raise Problem("there is already something with that name")
+    os.rename(path, new)
+
+
+def cmd_delete():
+    todo = [place(p) for p in json.load(sys.stdin)]
+    if ROOT in todo:
+        raise Problem("the music folder itself can't be deleted")
+    for path in todo:
+        if os.path.isdir(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.unlink(path)
+
+
+def main(argv):
+    run = {"list": cmd_list, "plan": cmd_plan, "newfolder": cmd_newfolder, "rename": cmd_rename, "delete": cmd_delete}.get(argv[0] if argv else "")
+    if not run or len(argv) - 1 != run.__code__.co_argcount:
+        print(__doc__, file=sys.stderr)
+        return 2
+    try:
+        print(json.dumps(run(*argv[1:]) or {}))
+        return 0
+    except Problem as ex:
+        text = str(ex)
+    except PermissionError:
+        text = "your account may not change this; sign in as the account that owns /srv/music"
+    except FileExistsError:
+        text = "there is already something with that name"
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        text = "that didn't work (%s)" % (getattr(ex, "strerror", None) or type(ex).__name__)
+    print(json.dumps({"error": text}))
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

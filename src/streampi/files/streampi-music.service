@@ -1,0 +1,47 @@
+# The music library for the player's screen; started by streampi-helper only while Music is open.
+# It reads files from whatever drive is plugged in, so it may only read, has no way out to the
+# network, and can't see the sign-ins or the other parts' settings.
+[Unit]
+Description=StreamPI music library
+StartLimitIntervalSec=0
+
+[Service]
+User=streampi
+ExecStart=/opt/streampi/bin/streampi-music
+ExecReload=/bin/kill -HUP $MAINPID
+CacheDirectory=streampi-music
+CacheDirectoryMode=0700
+RuntimeDirectory=streampi-music
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=restart
+Restart=always
+RestartSec=5
+Nice=5
+MemoryMax=600M
+TasksMax=60
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+InaccessiblePaths=-/var/lib/streampi -/var/lib/streampi-staging -/run/dbus -/etc/streampi -/run/streampi-ask.sock
+IPAddressDeny=any
+IPAddressAllow=localhost
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~@privileged
+RestrictAddressFamilies=AF_UNIX AF_INET
+UMask=0077

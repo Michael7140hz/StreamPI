@@ -1,0 +1,15 @@
+/* Music only; the rest of the look is podcasts.css. */
+#nav { flex: none; display: flex; gap: 6px; padding: 10px 16px 0; } .home-right #nav { padding-right: 72px; } .home-left #nav { padding-left: 72px; }
+#nav button { padding: 9px 13px; border-radius: 20px; color: #9fb0b8; } #nav .on { background: #232d33; color: #41d6b3; }
+#tools, #page-tools { display: flex; gap: 10px; margin-bottom: 4px; } #page-tools { margin: 4px 0 10px; }
+#find { flex: 1; min-width: 0; font: inherit; color: inherit; background: #182024; border: 1px solid #35424a; border-radius: 22px; padding: 9px 16px; outline: none; }
+.pill { flex: none; padding: 9px 18px; border-radius: 22px; background: #232d33; } .pill.main { background: #41d6b3; color: #06231c; }
+#page-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 14px; } #page-grid:empty { display: none; }
+#grid > *, #page-grid > * { content-visibility: auto; contain-intrinsic-size: 132px 190px; }
+#page-grid button { display: flex; flex-direction: column; } #page-grid img { width: 100%; aspect-ratio: 1; border-radius: 10px; margin-bottom: 6px; } #page-grid b { font-weight: 500; } #page-grid span { color: #9fb0b8; font-size: 14px; }
+#rows button, #list button, #next-list button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 8px; border-bottom: 1px solid #232d33; content-visibility: auto; contain-intrinsic-size: auto 62px; }
+#list button { padding: 11px 8px; } .line { flex: 1; min-width: 0; } .line b, .line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .line b { font-weight: 500; } .line span, .time { color: #9fb0b8; font-size: 14px; }
+.now b, .now .time { color: #41d6b3 !important; }
+#page-art { width: 84px; height: 84px; border-radius: 10px; flex: none; } #page-art:not([src]) { display: none; }
+#note { padding: 14px 4px; } #note.big { margin-top: 10vh; text-align: center; font-size: 19px; line-height: 1.6; }
+h2 { margin: 16px 0 2px; font-weight: 500; font-size: 16px; color: #9fb0b8; }

@@ -1,0 +1,306 @@
+#!/usr/bin/python3 -I
+"""The home button in a corner of the screen, and the menu of services it opens.
+
+Both float above whatever is open, so music goes on while the menu shows. Started by
+streampi-session. /run/streampi/menu.json, written by streampi-helper, says what to show. Opening another
+service needs root: this only sends its name to /run/streampi-ask.sock, and streampi-helper decides.
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import threading
+import time
+import urllib.request
+
+import gi
+os.environ["NO_AT_BRIDGE"] = "1"      # no accessibility bus here
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
+
+MENU = "/run/streampi/menu.json"
+ASK = "/run/streampi-ask.sock"
+KEY = "/opt/streampi/bin/streampi-key"
+ICONS = {"music": "folder-music-symbolic", "podcasts": "audio-input-microphone-symbolic"}
+TINTS = ["#2f6f8f", "#7a4b8c", "#2f7d63", "#94603a", "#4a5fa5", "#93465a", "#5f7a34", "#3a7f86"]
+
+CSS = """
+window.menu { background: #0f1417; color: #e9eff1; }
+window.corner { background: transparent; }
+* { font-family: "Noto Sans", "Noto Sans CJK JP", sans-serif; }
+button { background: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; padding: 0; color: #e9eff1; outline: none; min-width: 0; min-height: 0; }
+.corner button { background: rgba(15, 20, 23, .62); border: 1px solid rgba(233, 239, 241, .30); border-radius: %(r)dpx; }
+.corner button:active, .round:active { background: #35424a; }
+.clock { font-size: %(big)dpx; } .soft { color: #9fb0b8; font-size: %(small)dpx; } .name { font-size: %(text)dpx; } .bad { color: #ffb38a; font-size: %(small)dpx; }
+.tile { border-radius: %(tile_r)dpx; color: #ffffff; } .tile label { font-size: %(letter)dpx; }
+.app:active .tile { background: #35424a; }
+.here .tile { box-shadow: 0 0 0 %(ring)dpx #0f1417, 0 0 0 %(ring2)dpx #41d6b3; } .here .name { color: #41d6b3; }
+.round { background: #232d33; border-radius: %(r)dpx; } .main { background: #41d6b3; color: #06231c; }
+.strip { background: #182024; }
+"""
+
+
+def config():
+    with open(MENU, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def later(work, then=None):
+    """Do something slow without freezing the screen."""
+    def run():
+        result = work()
+        if then:
+            GLib.idle_add(lambda: then(result) and False)
+    threading.Thread(target=run, daemon=True).start()
+
+
+def image(name, size):
+    i = Gtk.Image.new_from_icon_name(name, Gtk.IconSize.BUTTON)
+    i.set_pixel_size(size)
+    return i
+
+
+def label(text, css, wide=20, lines=1, align=0.5):
+    n = Gtk.Label(label=text, xalign=align, ellipsize=Pango.EllipsizeMode.END, max_width_chars=wide)
+    if lines > 1:
+        n.set_line_wrap(True)
+        n.set_lines(lines)
+        n.set_justify(Gtk.Justification.CENTER)
+    n.get_style_context().add_class(css)
+    return n
+
+
+def button(child, css, run, w=-1, h=-1):
+    b = Gtk.Button(can_focus=False, valign=Gtk.Align.CENTER)
+    b.add(child)
+    b.set_size_request(w, h)
+    for c in css.split():
+        b.get_style_context().add_class(c)
+    b.connect("clicked", lambda *_: run())
+    return b
+
+
+def ask(app):
+    """Ask for another service. Returns what went wrong, or "" (soon after, this session is replaced)."""
+    try:
+        with socket.socket(socket.AF_UNIX) as s:
+            s.settimeout(60)
+            s.connect(ASK)
+            s.sendall(b"open %s\n" % app.encode())
+            return s.recv(400).decode("utf-8", "replace").strip()
+    except OSError:
+        return "Couldn't open it. Try again in a moment."
+
+
+def now(app):
+    """(playing or not, title, artist) of whatever plays."""
+    try:
+        if app == "plexamp":
+            with urllib.request.build_opener(urllib.request.ProxyHandler({})).open("http://localhost:32501/state", timeout=3) as r:
+                p = json.loads(r.read(100000))
+            return str(p.get("state", "")).lower() == "playing", str(p.get("title", "")), str(p.get("artist", ""))
+        out = subprocess.run(["playerctl", "metadata", "--format", "{{status}}\t{{title}}\t{{artist}}"], capture_output=True, timeout=5, text=True, errors="replace").stdout
+        a = (out.rstrip("\n").split("\n")[0] + "\t\t").split("\t")
+        return a[0] == "Playing", a[1], a[2]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False, "", ""
+
+
+class Home:
+    def __init__(self):
+        self.c = config()
+        self.z = max(0.7, min(2.5, float(self.c.get("zoom", 1))))
+        self.alone = self.c["current"] == "home"        # started into the menu: nothing is behind it
+        self.waiting = False
+        z = lambda n: int(n * self.z)
+        self.px = z
+        css = Gtk.CssProvider()
+        css.load_from_data((CSS % {"r": z(24), "big": z(24), "small": z(13), "text": z(14), "tile_r": z(18), "letter": z(30), "ring": z(2), "ring2": z(4)}).encode())
+        Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 900)
+        self.corner, self.menu = None, None
+        if self.alone:
+            self.show()
+        elif self.c.get("button") in ("left", "right"):
+            self.corner = self.make_corner()
+
+    def surface(self, css, *edges):
+        w = Gtk.Window()
+        w.get_style_context().add_class(css)
+        w.set_app_paintable(css == "corner")
+        visual = w.get_screen().get_rgba_visual()
+        if visual:
+            w.set_visual(visual)
+        GtkLayerShell.init_for_window(w)
+        GtkLayerShell.set_namespace(w, "streampi-" + css)
+        GtkLayerShell.set_layer(w, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(w, -1)
+        for e in edges:
+            GtkLayerShell.set_anchor(w, e, True)
+        return w
+
+    def make_corner(self):
+        z, left = self.px, self.c["button"] == "left"
+        side = GtkLayerShell.Edge.LEFT if left else GtkLayerShell.Edge.RIGHT
+        w = self.surface("corner", GtkLayerShell.Edge.TOP, side)
+        GtkLayerShell.set_margin(w, GtkLayerShell.Edge.TOP, z(7))
+        GtkLayerShell.set_margin(w, side, z(7))
+        b = button(image("go-home-symbolic", z(22)), "home", self.show, z(48), z(48))
+        b.set_tooltip_text(None)
+        w.add(b)
+        w.show_all()
+        return w
+
+    # --- the menu
+    def show(self):
+        self.build()
+        if self.corner:
+            self.corner.hide()
+        self.refresh()
+
+    def hide(self):
+        if self.waiting or self.alone:
+            return
+        self.menu.destroy()
+        self.menu = None
+        if self.corner:
+            self.corner.show_all()
+
+    def build(self):
+        z, e = self.px, GtkLayerShell.Edge
+        w = self.surface("menu", e.TOP, e.BOTTOM, e.LEFT, e.RIGHT)
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+
+        top = Gtk.Box(spacing=z(12), margin_start=z(18), margin_end=z(7), margin_top=z(7))
+        self.clock = label("", "clock", 12, align=0)
+        self.note = label("", "soft", 40, align=0)
+        top.pack_start(self.clock, False, False, 0)
+        top.pack_start(self.note, True, True, 0)
+        # where the home button was, a way back: tapping the same spot twice changes nothing
+        if not self.alone:
+            back = button(image("window-close-symbolic", z(22)), "round", self.hide, z(48), z(48))
+            if self.c.get("button") == "left":
+                top.set_margin_start(z(7))
+                top.pack_start(back, False, False, 0)
+                top.reorder_child(back, 0)
+            else:
+                top.pack_end(back, False, False, 0)
+        else:
+            top.set_size_request(-1, z(48))
+        page.pack_start(top, False, False, 0)
+
+        grid = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, min_children_per_line=3, max_children_per_line=8, valign=Gtk.Align.START,
+                           row_spacing=z(8), column_spacing=z(4), margin_start=z(10), margin_end=z(10), margin_top=z(10), margin_bottom=z(10))
+        for n, a in enumerate(self.c["apps"]):
+            grid.add(self.tile(a, TINTS[n % len(TINTS)]))
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, kinetic_scrolling=True, overlay_scrolling=True)
+        self.scroll.add(grid)
+        page.pack_start(self.scroll, True, True, 0)
+
+        self.strip = Gtk.Box(spacing=z(10))
+        self.strip.get_style_context().add_class("strip")
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER, margin_start=z(18))
+        self.title, self.artist = label("", "name", 30, align=0), label("", "soft", 30, align=0)
+        text.add(self.title)
+        text.add(self.artist)
+        self.strip.pack_start(text, True, True, 0)
+        self.play = image("media-playback-start-symbolic", z(22))
+        for icon, css, action in ((image("media-skip-backward-symbolic", z(18)), "round", "previous"), (self.play, "round main", "playpause"), (image("media-skip-forward-symbolic", z(18)), "round", "next")):
+            b = button(icon, css, lambda action=action: self.key(action), z(48), z(48))
+            b.set_margin_top(z(8))
+            b.set_margin_bottom(z(8))
+            self.strip.pack_start(b, False, False, 0)
+        self.strip.set_margin_end(0)
+        self.strip.pack_start(Gtk.Box(), False, False, z(2))
+        page.pack_end(self.strip, False, False, 0)
+
+        w.add(page)
+        self.menu = w
+        self.strip.set_no_show_all(True)
+        text.show_all()
+        for c in self.strip.get_children():
+            c.show_all()
+        w.show_all()
+
+    def tile(self, a, tint):
+        z = self.px
+        face = Gtk.Box(halign=Gtk.Align.CENTER)
+        face.set_size_request(z(78), z(78))
+        face.get_style_context().add_class("tile")
+        css = Gtk.CssProvider()
+        css.load_from_data(b".tile { background: %s; }" % tint.encode())
+        face.get_style_context().add_provider(css, 850)
+        inner = image(ICONS[a["id"]], z(36)) if a["id"] in ICONS else Gtk.Label(label=a["name"][:1].upper())
+        face.set_center_widget(inner)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=z(6), margin=z(5))
+        box.pack_start(face, False, False, 0)
+        box.pack_start(label(a["name"], "name", 11, 2), False, False, 0)
+        b = button(box, "app here" if a["id"] == self.c["current"] else "app", lambda: self.choose(a))
+        b.set_valign(Gtk.Align.START)
+        return b
+
+    def say(self, text, css="soft"):
+        s = self.note.get_style_context()
+        for c in ("soft", "bad"):
+            s.remove_class(c)
+        s.add_class(css)
+        self.note.set_text(text)
+
+    def choose(self, a):
+        if self.waiting:
+            return
+        if a["id"] == self.c["current"]:
+            return self.hide()
+        self.waiting = True
+        self.scroll.set_sensitive(False)
+        self.scroll.set_opacity(0.45)
+        self.say("Opening " + a["name"] + "…")
+
+        def done(problem):
+            if problem:
+                self.waiting = False
+                self.scroll.set_sensitive(True)
+                self.scroll.set_opacity(1)
+                self.say(problem, "bad")
+        later(lambda: ask(a["id"]), done)
+
+    def key(self, action):
+        later(lambda: subprocess.run([KEY, action], timeout=10, check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) and time.sleep(0.4), lambda _: self.look())
+
+    def look(self):
+        def draw(n):
+            if self.menu:
+                on, title, artist = n
+                self.strip.set_visible(bool(title))
+                self.title.set_text(title)
+                self.artist.set_text(artist)
+                self.play.set_from_icon_name("media-playback-pause-symbolic" if on else "media-playback-start-symbolic", Gtk.IconSize.BUTTON)
+                self.play.set_pixel_size(self.px(22))
+        if not self.alone:
+            later(lambda: now(self.c["current"]), draw)
+
+    def refresh(self):
+        shown = self.menu
+
+        def again():
+            if self.menu is not shown:
+                return False
+            self.clock.set_text(time.strftime("%-I:%M %p") if self.c.get("clock") != "24" else time.strftime("%H:%M"))
+            self.look()
+            return True
+        again()
+        GLib.timeout_add_seconds(2, again)
+
+
+def main():
+    if not GtkLayerShell.is_supported():
+        sys.exit("streampi-home: this screen has no layer-shell support")
+    Gtk.Settings.get_default().set_property("gtk-icon-theme-name", "Adwaita")
+    home = Home()       # noqa: F841 (keeps the windows alive)
+    Gtk.main()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.0 (2026-12-31)
+
+- New: Music, a player for your own files. It reads a folder on the SD card, or a flash drive or hard drive you
+  choose, and shows albums, artists, folders and a search. Plays MP3, FLAC, AAC, Ogg, Opus and WAV.
+- New: a home menu with all services as large buttons, opened by a house button in a top corner of the screen.
+  What is playing goes on until you pick something else. "Home menu" can also be what opens on boot.
+- New Music tab in the settings page, with a file manager for the SD card: upload files or whole folders of any
+  size from the browser, make folders, rename and delete.
+- The settings page stays signed in while files upload.
+- Security: drives are mounted read-only, and only the one you chose. The file manager works with your own
+  account's rights, not as root. The screen can ask for one thing only: to open a service from the list.
+
 ## 0.6.1 (2026-12-30)
 
 - Fixed: Shift, Backspace, Enter and the layout key on the on-screen keyboard said "icon" instead of showing

@@ -66,6 +66,27 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | Finds no music | The Plex server must be on the home network, on port 32400 |
 | Anything else | `sudo journalctl -b -u streampi-plexamp -u streampi-caldera --no-pager \| tail -40` |
 
+## Music
+
+| Problem | Try |
+| --- | --- |
+| A drive isn't listed on the Music tab | Reload the page. If it stays away, try another port or cable; `lsblk -f` should show it |
+| "can't be read here" | The drive has a Mac (APFS) or encrypted format. Copy the music to an exFAT drive |
+| "The drive couldn't be opened" | Check it for errors on a computer, and eject it there properly |
+| The screen shimmers or the drive drops out | The drive takes too much power. Use a powered USB hub or a drive with its own supply |
+| Some files are missing | ALAC, AIFF, WMA and DSD can't be played; the Music tab counts them |
+| "Only … can change this folder" | Sign in to the settings page with that account, or hand it over: `sudo chown -R YOUR-NAME: /srv/music` |
+| An upload stopped | Start it again; what arrived is skipped. Keep the page open and the computer awake |
+| An album is split in two | Its songs are in different folders, or the album name in their tags differs |
+
+## Home menu
+
+| Problem | Try |
+| --- | --- |
+| The house covers something | Move it to the other corner: Player > House button |
+| No house on the screen | Check Player > House button. Then see `sudo journalctl -b _UID=$(id -u streampi) --no-pager \| grep home` |
+| "Couldn't open it" | `sudo systemctl status streampi-ask.socket` should say it is listening. Restarting the Pi puts it back |
+
 ## Podcasts
 
 | What you see | What to do |

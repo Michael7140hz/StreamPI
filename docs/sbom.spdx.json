@@ -2,10 +2,10 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "StreamPI-0.6.1",
-  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.6.1-415e36a23ebb",
+  "name": "StreamPI-0.7.0",
+  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.7.0-415e36a23ebb",
   "creationInfo": {
-    "created": "2026-12-30T00:00:00Z",
+    "created": "2026-12-31T00:00:00Z",
     "creators": [
       "Tool: StreamPI tools/sbom.py"
     ]
@@ -26,7 +26,7 @@
     {
       "SPDXID": "SPDXRef-StreamPI",
       "name": "StreamPI",
-      "versionInfo": "0.6.1",
+      "versionInfo": "0.7.0",
       "downloadLocation": "https://github.com/Michael7140hz/StreamPI",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-or-later",
@@ -134,6 +134,39 @@
     },
     {
       "SPDXID": "SPDXRef-Pkg-10",
+      "name": "GTK 3, PyGObject",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/gir1.2-gtk-3.0",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "The house button and home menu."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-11",
+      "name": "gtk-layer-shell",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/gir1.2-gtklayershell-0.1",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "MIT",
+      "copyrightText": "NOASSERTION",
+      "comment": "Keeps the home menu above other windows."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-12",
+      "name": "Mutagen",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/python3-mutagen",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "GPL-2.0-or-later",
+      "copyrightText": "NOASSERTION",
+      "comment": "Reads the tags of music files. Written in Python."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-13",
       "name": "wob",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/wob",
@@ -144,7 +177,7 @@
       "comment": "Volume bar."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-11",
+      "SPDXID": "SPDXRef-Pkg-14",
       "name": "playerctl",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/playerctl",
@@ -155,7 +188,7 @@
       "comment": "Play, pause and skip."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-12",
+      "SPDXID": "SPDXRef-Pkg-15",
       "name": "PipeWire (pipewire-alsa, libspa-0.2-bluetooth)",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/pipewire",
@@ -166,7 +199,7 @@
       "comment": "See the CVE review. pipewire-pulse is left out on purpose."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-13",
+      "SPDXID": "SPDXRef-Pkg-16",
       "name": "WirePlumber",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/wireplumber",
@@ -177,7 +210,7 @@
       "comment": "Sound routing."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-14",
+      "SPDXID": "SPDXRef-Pkg-17",
       "name": "RealtimeKit",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/rtkit",
@@ -188,7 +221,7 @@
       "comment": "Audio priority."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-15",
+      "SPDXID": "SPDXRef-Pkg-18",
       "name": "BlueZ package",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/bluez",
@@ -199,7 +232,7 @@
       "comment": "For bluetoothctl and its D-Bus rules. Its own bluetoothd is masked and never runs."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-16",
+      "SPDXID": "SPDXRef-Pkg-19",
       "name": "GLib, D-Bus library",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/libglib2.0-0t64",
@@ -210,7 +243,7 @@
       "comment": "Used by the bundled bluetoothd."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-17",
+      "SPDXID": "SPDXRef-Pkg-20",
       "name": "nftables",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/nftables",
@@ -221,7 +254,7 @@
       "comment": "Firewall."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-18",
+      "SPDXID": "SPDXRef-Pkg-21",
       "name": "curl, gpg, python3, sudo, procps, kbd, rfkill, kmod, alsa-utils, dbus-user-session, dconf, GSettings schemas, GLib tools, Debian keyring, CA certificates",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/",
@@ -232,7 +265,7 @@
       "comment": "Standard Debian packages."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-19",
+      "SPDXID": "SPDXRef-Pkg-22",
       "name": "Noto fonts (core, CJK)",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/fonts-noto-core",
@@ -243,7 +276,7 @@
       "comment": "Fonts for web pages."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-20",
+      "SPDXID": "SPDXRef-Pkg-23",
       "name": "Caldera Music",
       "versionInfo": "newest stable, 1.2 or later",
       "downloadLocation": "https://caldera.homes/music/headless/",
@@ -356,7 +389,22 @@
       "relatedSpdxElement": "SPDXRef-Pkg-19"
     },
     {
-      "spdxElementId": "SPDXRef-Pkg-20",
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-20"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-21"
+    },
+    {
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-22"
+    },
+    {
+      "spdxElementId": "SPDXRef-Pkg-23",
       "relationshipType": "OPTIONAL_COMPONENT_OF",
       "relatedSpdxElement": "SPDXRef-StreamPI"
     }

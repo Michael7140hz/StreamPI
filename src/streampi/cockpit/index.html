@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="streampi.css">
 <script src="theme.js"></script>
 <script src="../base1/cockpit.js"></script>
+<script src="files.js" defer></script>
 <script src="streampi.js" defer></script>
 </head>
 <body>
@@ -21,6 +22,7 @@
 <div class="pf-v6-l-flex top">
 <nav class="pf-v6-c-nav pf-m-horizontal pf-m-subnav" aria-label="StreamPI settings"><ul class="pf-v6-c-nav__list" role="list">
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-player" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Player</button></li>
+<li class="pf-v6-c-nav__item"><button type="button" id="tab-music" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Music</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-podcasts" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Podcasts</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-sound" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Sound</button></li>
 <li class="pf-v6-c-nav__item"><button type="button" id="tab-bluetooth" class="pf-v6-c-button pf-m-link pf-v6-c-nav__link">Bluetooth</button></li>
@@ -50,6 +52,16 @@
 <p class="note">The service that opens when the Pi starts. Choosing one also opens it now.</p>
 <div class="choices apps" id="apps" role="radiogroup" aria-label="Service opened on boot"></div>
 </div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Home menu</h2></div>
+<div class="pf-v6-c-card__body">
+<p class="note">The house button on the screen opens a menu of services. Music goes on until you pick another one.</p>
+<div class="pf-v6-c-form">
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="home-button"><span class="pf-v6-c-form__label-text">House button</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="home-button"><option value="right">Top right</option><option value="left">Top left</option><option value="off">Off</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+</div>
+<p class="note" id="menu-help">In the menu:</p>
+<div class="choices apps" id="menu-apps" role="group" aria-labelledby="menu-help"></div>
+</div></div>
 <div class="pf-v6-c-card wide" id="plexamp-card" hidden>
 <div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Plexamp</h2></div>
 <div class="pf-v6-c-card__body">
@@ -76,6 +88,33 @@
 <div class="pf-v6-c-card__body">
 <p class="note">Restart the player if a sign-in window gets stuck. Signing out deletes a service's saved sign-in from the Pi.</p>
 <div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="restart">Restart player</button><button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" id="signout">Sign out…</button></div>
+</div></div>
+</div>
+
+<div class="cards" id="music" hidden>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Where your music is</h2></div>
+<div class="pf-v6-c-card__body">
+<div class="choices" id="music-places" role="radiogroup" aria-label="Where your music is"></div>
+<form class="actions" id="music-form" hidden><span class="pf-v6-c-form-control wide-field"><input type="text" id="music-folder" autocomplete="off" spellcheck="false" maxlength="400" placeholder="Whole drive" aria-label="Folder on the drive"></span><button type="submit" class="pf-v6-c-button pf-m-secondary" id="music-use">Use this folder</button></form>
+<p class="note">Drives are only read, never written to, so you can unplug one at any time. A hard drive needs its own power supply or a powered hub: the Pi's USB ports can't feed one and a touchscreen.</p>
+</div></div>
+<div class="pf-v6-c-card wide" id="files-card">
+<div class="pf-v6-c-card__header"><div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Files on the SD card</h2></div><div class="actions"><button type="button" class="pf-v6-c-button pf-m-primary" id="file-add">Upload files</button><button type="button" class="pf-v6-c-button pf-m-secondary" id="file-add-folder">Upload folder</button><button type="button" class="pf-v6-c-button pf-m-secondary" id="file-new">New folder</button><button type="button" class="pf-v6-c-button pf-m-secondary" id="file-rename">Rename</button><button type="button" class="pf-v6-c-button pf-m-secondary pf-m-danger" id="file-delete">Delete</button></div></div>
+<div class="pf-v6-c-card__body">
+<div id="file-progress" hidden><progress id="file-bar" max="1" value="0" aria-label="Upload"></progress><div class="actions"><span id="file-status"></span><button type="button" class="pf-v6-c-button pf-m-link" id="file-stop">Stop</button></div></div>
+<div class="actions" id="file-path"></div>
+<table class="pf-v6-c-table pf-m-compact" aria-label="Files"><tbody class="pf-v6-c-table__tbody" id="file-list"></tbody></table>
+<p class="note" id="file-note"></p>
+<p class="note">Plays MP3, FLAC, AAC, Ogg, Opus and WAV, not ALAC, AIFF, WMA or DSD. Keep this page open while files upload.</p>
+<input type="file" id="file-pick" multiple hidden accept="audio/*,.flac,.opus,.ogg,.m4a,image/*"><input type="file" id="file-pick-folder" webkitdirectory hidden>
+</div></div>
+<div class="pf-v6-c-card wide">
+<div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Library</h2></div>
+<div class="pf-v6-c-card__body">
+<p id="music-count"></p>
+<p class="note" id="music-note"></p>
+<div class="actions"><button type="button" class="pf-v6-c-button pf-m-secondary" id="music-scan">Look for new music</button><button type="button" class="pf-v6-c-button pf-m-secondary" id="music-open">Open on the screen</button></div>
 </div></div>
 </div>
 
@@ -204,7 +243,7 @@
 <dialog id="dialog" aria-labelledby="ask-title">
 <form method="dialog" class="pf-v6-c-modal-box">
 <header class="pf-v6-c-modal-box__header"><h1 class="pf-v6-c-modal-box__title" id="ask-title"></h1></header>
-<div class="pf-v6-c-modal-box__body"><p id="dialog-text"></p><span class="pf-v6-c-form-control" id="dialog-pick"><select id="dialog-select" aria-label="Choose"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div>
+<div class="pf-v6-c-modal-box__body"><p id="dialog-text"></p><span class="pf-v6-c-form-control" id="dialog-write"><input type="text" id="dialog-input" maxlength="190" autocomplete="off" aria-labelledby="ask-title"></span><span class="pf-v6-c-form-control" id="dialog-pick"><select id="dialog-select" aria-label="Choose"></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div>
 <footer class="pf-v6-c-modal-box__footer"><button class="pf-v6-c-button pf-m-primary" id="ask-yes" value="ok">OK</button><button class="pf-v6-c-button pf-m-link" value="cancel">Cancel</button></footer>
 </form>
 </dialog>

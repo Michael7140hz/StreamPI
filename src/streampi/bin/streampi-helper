@@ -35,6 +35,15 @@ LAST_UPDATE = "/var/cache/streampi/last-update.json"
 PODCASTS = "/etc/streampi/podcasts.json"
 PODCAST_CACHE = "/var/cache/streampi-podcasts"
 MAX_PODCASTS = 100
+MUSIC_SD = "/srv/music"
+MUSIC_DRIVE = "/media/streampi"
+MUSIC_MOUNT = "/etc/systemd/system/media-streampi.mount"
+MUSIC_CACHE = "/var/cache/streampi-music"
+# file systems a drive may have, and how to mount them so that the player can read them; never to write or run anything
+SAFE = "ro,nosuid,nodev,noexec"
+DRIVES = {"vfat": ("vfat", SAFE + ",umask=0022,utf8"), "exfat": ("exfat", SAFE + ",umask=0022"), "ntfs": ("ntfs3", SAFE + ",umask=0022"), "ext4": ("ext4", SAFE),
+          "ext3": ("ext4", SAFE), "ext2": ("ext4", SAFE), "btrfs": ("btrfs", SAFE), "hfsplus": ("hfsplus", SAFE + ",umask=0022")}
+LOCAL_PORTS = {"podcasts": 32502, "music": 32503}
 CALDERA = "/opt/streampi-caldera"
 CALDERA_HOME = HOME + "/caldera"
 CALDERA_URL = "https://releases.caldera.homes/music/headless"
@@ -63,6 +72,21 @@ def services():
         return json.load(f)
 
 
+def music_folder(v):
+    """A folder on the drive, tidied; raises for anything that could lead elsewhere."""
+    v = re.sub(r"/+", "/", v.replace("\\", "/")).strip("/ ")
+    if len(v) > 400 or re.search(r"[\x00-\x1f\x7f]", v) or any(p in ("..", ".") for p in v.split("/")):
+        raise UserError("that isn't a folder name")
+    return v
+
+
+def is_folder(v):
+    try:
+        return music_folder(v) == v
+    except UserError:
+        return False
+
+
 # every setting, its default and the check a new value must pass
 SETTINGS = {
     "APP": ("amazon", lambda v: v in services()),
@@ -77,6 +101,10 @@ SETTINGS = {
     "AUTO_UPDATE": ("both", lambda v: v in ("both", "boot", "night", "off")),
     "PLEX": ("on", lambda v: v in ("on", "off")),
     "DAC": ("none", lambda v: v in OVERLAYS),
+    "HOME_BUTTON": ("right", lambda v: v in ("right", "left", "off")),
+    "HIDDEN": ("", lambda v: v == "" or set(v.split(",")) <= set(services()) - {"home"}),
+    "MUSIC_FROM": ("sd", lambda v: v == "sd" or re.fullmatch(r"[A-Za-z0-9-]{4,40}", v)),
+    "MUSIC_FOLDER": ("", lambda v: is_folder(v)),
 }
 
 
@@ -149,7 +177,7 @@ def app_url(app, c):
 def cmd_cleanup():
     """Stop anything the last run left behind; systemd can't, as it lives in a login session."""
     for pattern in ("^(/bin/sh )?/opt/streampi/bin/streampi-session", "^/usr/bin/labwc", "^/opt/google/chrome/", "^(/bin/bash )?/usr/bin/google-chrome",
-                    "^squeekboard", "^wob", "^/usr/bin/python3 -I /opt/streampi/bin/streampi-plexscreen"):
+                    "^squeekboard", "^wob", "^/usr/bin/python3 -I /opt/streampi/bin/streampi-home", "^/usr/bin/python3 -I /opt/streampi/bin/streampi-plexscreen"):
         sh("pkill", "-KILL", "-u", USER, "-f", pattern)
 
 
@@ -188,9 +216,13 @@ def cmd_prepare():
     env = {"APP": app, "URL": app_url(app, c), "ZOOM": c["ZOOM"], "MODE": c["MODE"],
            "TRANSFORM": "normal" if c["ROTATE"] == "0" else c["ROTATE"],
            "MAX_VOLUME": c["MAX_VOLUME"], "KNOB_STEP": c["KNOB_STEP"], "KNOB_PRESS": c["KNOB_PRESS"],
-           "MINWIDTH": str(int(svc.get("minwidth", 0)))}
+           "MINWIDTH": str(int(svc.get("minwidth", 0))), "HOME_BUTTON": c["HOME_BUTTON"]}
     # every value has passed its check above, so none can hold a quote
     write(RUN + "/session.env", "".join("%s='%s'\n" % kv for kv in env.items()))
+    hidden = c["HIDDEN"].split(",")
+    write(RUN + "/menu.json", json.dumps({"current": app, "zoom": c["ZOOM"], "button": c["HOME_BUTTON"], "apps": [
+        {"id": k, "name": v["name"]} for k, v in offered(c).items() if k != "home" and k not in hidden and available(k)]}))
+    music_place(c)
     os.chmod(RUN, 0o755)
     os.chmod(RUN + "/labwc", 0o755)
     try:
@@ -207,7 +239,8 @@ def cmd_prepare():
         write(dropin, unit)
         sh("systemctl", "daemon-reload")
     sh("systemctl", "--no-block", "restart" if svc.get("player") == "caldera" else "stop", "streampi-plexamp.service")
-    sh("systemctl", "--no-block", "restart" if svc.get("player") == "podcasts" else "stop", "streampi-podcasts.service")
+    for player in LOCAL_PORTS:
+        sh("systemctl", "--no-block", "restart" if svc.get("player") == player else "stop", "streampi-%s.service" % player)
 
 
 def cmd_plexamp_wait():
@@ -236,8 +269,9 @@ def cmd_firewall():
     lan = services()[current_app(conf())].get("lan", [])
     plex = "meta skuid %d tcp dport { %s } accept" % (uid, ", ".join(str(int(p)) for p in lan)) if lan else ""
     cast = ""
-    if services()[current_app(conf())].get("player") == "podcasts":
-        plex = "oifname lo tcp dport 32502 accept\n        oifname lo tcp sport 32502 ct state established accept"
+    port = LOCAL_PORTS.get(services()[current_app(conf())].get("player"))
+    if port:
+        plex = "oifname lo tcp dport %d accept\n        oifname lo tcp sport %d ct state established accept" % (port, port)
     if services()[current_app(conf())].get("player") == "caldera":
         # Plexamp on your phone may find this player and send it music; nobody outside the home network can
         cast = "ip saddr @home4 tcp dport 32500 accept\n        ip saddr @home4 udp dport 32412 accept\n        ip6 saddr @home6 tcp dport 32500 accept"
@@ -255,7 +289,7 @@ table inet streampi {
         meta nfproto ipv4 tcp dport 9090 ip saddr != @home4 drop
         meta nfproto ipv6 tcp dport 9090 ip6 saddr != @home6 drop
         %s
-        iifname != lo tcp dport { 32500, 32501, 32502 } drop
+        iifname != lo tcp dport { 32500, 32501, 32502, 32503 } drop
         iifname != lo udp dport { 9999, 32412, 44201 } drop
     }
     chain output {
@@ -585,6 +619,120 @@ def cmd_podcast_remove(ident):
         save_podcasts(left)
 
 
+# --- music from the SD card or a drive --------------------------------------------
+
+def drives():
+    """Partitions of plugged-in drives; the disk the Pi runs from is left out."""
+    try:
+        found = json.loads(sh("lsblk", "-J", "-b", "-o", "NAME,UUID,FSTYPE,LABEL,SIZE,MOUNTPOINTS,MODEL,TYPE", timeout=15)[1])["blockdevices"]
+    except (ValueError, KeyError):
+        return []
+    out = []
+    for disk in found:
+        parts = [disk] + (disk.get("children") or [])
+        own = any(m in ("/", "/boot", "/boot/firmware", "[SWAP]") for p in parts for m in (p.get("mountpoints") or []))
+        if own or disk.get("type") != "disk" or re.match(r"(zram|ram|loop)", disk.get("name") or ""):
+            continue
+        for p in parts:
+            if p.get("fstype") and re.fullmatch(r"[A-Za-z0-9-]{4,40}", p.get("uuid") or ""):
+                name = re.sub(r"[\x00-\x1f\x7f]", " ", p.get("label") or disk.get("model") or "Drive").strip()[:60]
+                out.append({"uuid": p["uuid"], "name": name or "Drive", "size": int(p.get("size") or 0), "type": p["fstype"][:20], "usable": p["fstype"] in DRIVES})
+    return out
+
+
+def music_place(c):
+    """Tell the Music service where to look."""
+    root = MUSIC_SD if c["MUSIC_FROM"] == "sd" else os.path.join(MUSIC_DRIVE, c["MUSIC_FOLDER"]).rstrip("/")
+    write(RUN + "/music.json", json.dumps({"root": root, "mount": "" if c["MUSIC_FROM"] == "sd" else MUSIC_DRIVE}))
+
+
+def cmd_music():
+    c = conf()
+    try:
+        info = json.loads(sh("runuser", "-u", USER, "--", "cat", MUSIC_CACHE + "/summary.json", timeout=5)[1])
+        info = {k: int(info.get(k) or 0) for k in ("tracks", "albums", "skipped", "scanning", "missing", "done", "total")}
+    except (ValueError, TypeError, AttributeError):
+        info = None
+    return {"from": c["MUSIC_FROM"], "folder": c["MUSIC_FOLDER"], "drives": drives(), "connected": c["MUSIC_FROM"] == "sd" or os.path.ismount(MUSIC_DRIVE),
+            "sd": MUSIC_SD, "library": info, "open": current_app(c) == "music"}
+
+
+def cmd_music_source(source, folder):
+    """music-source sd|UUID FOLDER: read music from the SD card, or from one drive (read-only, whenever it is plugged in)."""
+    c = conf()
+    folder = music_folder(folder) if source != "sd" else ""
+    old = c["MUSIC_FROM"]
+    if source != "sd":
+        d = next((d for d in drives() if d["uuid"] == source), None)
+        if d is None:
+            raise UserError("that drive isn't connected")
+        if not d["usable"]:
+            raise UserError("drives with %s can't be read here; use one with exFAT, FAT32, NTFS or ext4" % d["type"])
+    if source != old or (source != "sd" and not os.path.ismount(MUSIC_DRIVE)):
+        unit = os.path.basename(MUSIC_MOUNT)
+        if os.path.exists(MUSIC_MOUNT):
+            sh("systemctl", "disable", "--now", unit)
+            sh("systemctl", "reset-failed", unit)
+            os.unlink(MUSIC_MOUNT)
+        if source != "sd":
+            kind, options = DRIVES[d["type"]]
+            device = sh("systemd-escape", "--path", "/dev/disk/by-uuid/" + source, check=True)[1].strip() + ".device"
+            write(MUSIC_MOUNT, "# written by streampi-helper: the drive chosen on the Music tab, mounted whenever it is plugged in\n[Unit]\nDescription=StreamPI music drive\n\n"
+                  "[Mount]\nWhat=/dev/disk/by-uuid/%s\nWhere=%s\nType=%s\nOptions=%s\nTimeoutSec=60\n\n[Install]\nWantedBy=%s\n" % (source, MUSIC_DRIVE, kind, options, device))
+        sh("systemctl", "daemon-reload")
+        if source != "sd":
+            sh("systemctl", "enable", unit)
+            if sh("systemctl", "start", unit, timeout=90)[0]:
+                sh("systemctl", "disable", unit)
+                os.unlink(MUSIC_MOUNT)
+                sh("systemctl", "daemon-reload")
+                c["MUSIC_FROM"], c["MUSIC_FOLDER"] = "sd", ""
+                save(c)
+                music_place(c)
+                raise UserError("the drive couldn't be opened; check it on a computer")
+    if folder and sh("runuser", "-u", USER, "--", "test", "-d", os.path.join(MUSIC_DRIVE, folder))[0]:
+        c["MUSIC_FROM"], c["MUSIC_FOLDER"] = source, ""
+        save(c)
+        music_place(c)
+        raise UserError("there is no folder \u201c%s\u201d on that drive; the whole drive is used" % folder)
+    c["MUSIC_FROM"], c["MUSIC_FOLDER"] = source, folder
+    save(c)
+    music_place(c)
+
+
+def cmd_music_scan():
+    if sh("systemctl", "is-active", "streampi-music.service")[0]:
+        raise UserError("open Music on the screen first")
+    sh("systemctl", "reload", "streampi-music.service", check=True)
+
+
+def cmd_asked():
+    """One line from the home menu on the screen: "open NAME". The answer is empty, or what went wrong."""
+    signal.alarm(10)
+    m = re.fullmatch(r"open ([a-z]{2,20})\n?", sys.stdin.readline(100))
+    signal.alarm(0)
+    try:
+        if not m or m[1] not in services():
+            raise UserError("unknown service")
+        with open(RUN + "/helper.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            cmd_switch(m[1])
+    except UserError as ex:
+        try:
+            print(str(ex)[:1].upper() + str(ex)[1:200], flush=True)
+        except OSError:
+            pass
+
+
+def offered(c):
+    """The services to choose from."""
+    return {k: v for k, v in services().items() if v.get("group") != "plex" or c["PLEX"] == "on"}
+
+
+def available(app):
+    return services()[app].get("player") != "caldera" or os.path.exists(CALDERA + "/VERSION")
+
+
 def need_player(app):
     if services()[app].get("group") == "plex" and conf()["PLEX"] == "off":
         raise UserError("the Plex options are turned off")
@@ -610,7 +758,6 @@ def last_update():
 
 def cmd_status():
     c = conf()
-    svcs = services()
     mem = dict(re.findall(r"^(\w+):\s+(\d+)", read("/proc/meminfo"), re.M))
     disk = shutil.disk_usage("/")
     temp = read("/sys/class/thermal/thermal_zone0/temp", "0")
@@ -625,7 +772,7 @@ def cmd_status():
     return {
         "conf": c, "current": current_app(c), "sites": SITES,
         "apps": [{"id": k, "name": v["name"], "quality": v["quality"], "signedin": os.path.exists("%s/apps/%s/Default/Cookies" % (HOME, k))
-                  or os.path.exists("%s/apps/%s/Default/Network/Cookies" % (HOME, k))} for k, v in svcs.items() if v.get("group") != "plex" or c["PLEX"] == "on"],
+                  or os.path.exists("%s/apps/%s/Default/Network/Cookies" % (HOME, k))} for k, v in offered(c).items()],
         "running": sh("systemctl", "is-active", "streampi.service")[1].strip(),
         "now": {"status": now[0][:20], "artist": now[1][:200], "title": now[2][:200]},
         "version": read(OPT + "/VERSION"), "chrome": chrome_version(), "host": os.uname().nodename,
@@ -647,7 +794,7 @@ def cmd_set(*pairs):
     old = dict(c)
     for p in pairs:
         k, _, v = p.partition("=")
-        if k not in SETTINGS or k in ("DAC", "BLUETOOTH", "PLEX"):
+        if k not in SETTINGS or k in ("DAC", "BLUETOOTH", "PLEX", "MUSIC_FROM", "MUSIC_FOLDER"):
             raise UserError("unknown setting: %s" % k[:40])
         if not SETTINGS[k][1](v):
             raise UserError("that isn't a valid value for %s" % k.lower().replace("_", " "))
@@ -665,7 +812,7 @@ def cmd_set(*pairs):
         sh("systemctl", "start" if c["AUTO_UPDATE"] in ("night", "both") else "stop", "streampi-autoupdate.timer", check=True)
     if "APP" in changed and os.path.exists(RUN + "/app"):
         os.unlink(RUN + "/app")
-    if changed & {"APP", "AMAZON_SITE", "ROTATE", "ZOOM", "MODE"}:
+    if changed & {"APP", "AMAZON_SITE", "ROTATE", "ZOOM", "MODE", "HOME_BUTTON", "HIDDEN"}:
         restart()
     elif changed & {"MAX_VOLUME", "KNOB_STEP", "KNOB_PRESS"}:
         env = read(RUN + "/session.env")
@@ -959,11 +1106,11 @@ def main(argv):
         need = fn.__code__.co_argcount
         if not fn.__code__.co_flags & 4 and len(argv) - 1 != need:
             raise UserError("wrong number of values")
-        if name in ("cmd_set", "cmd_switch", "cmd_signout", "cmd_set_dac", "cmd_bt_power", "cmd_plex"):
+        if name in ("cmd_set", "cmd_switch", "cmd_signout", "cmd_set_dac", "cmd_bt_power", "cmd_plex", "cmd_music_source"):
             lock = open(RUN + "/helper.lock", "w")      # one change at a time
             fcntl.flock(lock, fcntl.LOCK_EX)
         result = fn(*argv[1:])
-        if name not in ("cmd_prepare", "cmd_cleanup", "cmd_firewall", "cmd_autoupdate", "cmd_plexamp_wait"):
+        if name not in ("cmd_prepare", "cmd_cleanup", "cmd_firewall", "cmd_autoupdate", "cmd_plexamp_wait", "cmd_asked"):
             print(json.dumps(result or {}))
         return 0
     except UserError as ex:

@@ -1,6 +1,6 @@
-# StreamPI 0.6.1
+# StreamPI 0.7.0
 
-Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
+Turns a Raspberry Pi with a small touchscreen into a desktop player for streaming services and your own music.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
 output, rotation and updates, is set from a web page on your phone or computer.
 
@@ -14,6 +14,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 <details>
 <summary>More of the settings page</summary>
 
+![Music: where it is, and the file manager](docs/images/panel-music.png)
 ![Podcasts: adding feeds](docs/images/panel-podcasts.png)
 ![Sound: volume, output, volume limit, knob and DAC](docs/images/panel-sound.png)
 ![Bluetooth: pairing and connecting](docs/images/panel-bluetooth.png)
@@ -26,8 +27,9 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 
 ## What it does
 
-- Opens one of 11 services at start: Amazon Music (default), Qobuz, Tidal, Deezer, Spotify,
-  SoundCloud, iHeartRadio, YouTube Music, Apple Music, Podcasts, Plexamp or Plex Web.
+- Opens a service of your choice at start: Amazon Music (default), Qobuz, Tidal, Deezer, Spotify,
+  SoundCloud, iHeartRadio, YouTube Music, Apple Music, Music (your own files), Podcasts, Plexamp or Plex Web.
+- Or opens a home menu with all of them. A house button on the screen brings the menu back at any time.
 - Works with a USB media knob: turn for volume, press to play or pause.
 - Keeps the volume under a limit you choose.
 - Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth speakers and headphones.
@@ -60,7 +62,7 @@ card to the first song. In short:
 | --- | --- | --- |
 | `--dac` | `boss`, `katana`, `none` | no DAC HAT |
 | `--rotate` | `0`, `90`, `180`, `270` | landscape |
-| `--app` | `amazon`, `qobuz`, `tidal`, `deezer`, `spotify`, `soundcloud`, `iheart`, `youtube`, `apple`, `plex` | `amazon` |
+| `--app` | `amazon`, `qobuz`, `tidal`, `deezer`, `spotify`, `soundcloud`, `iheart`, `youtube`, `apple`, `plex`, `music`, `podcasts`, `home` | `amazon` |
 | `--zoom` | `0.5` to `2.5` | `1.0` |
 | `--site` | such as `amazon.co.uk` | `amazon.com` |
 
@@ -94,7 +96,7 @@ StreamPI has been tested on **one** setup:
 | Tidal, YouTube Music and Apple Music: page opens | Deezer, Spotify, SoundCloud and iHeartRadio |
 | Volume with the knob | Pressing the knob to pause; Bluetooth |
 | Rotation, page size and the settings page | Raspberry Pi 5, Allo Katana, USB DACs, DSI screens |
-| Plexamp: starts and asks for its linking code | Plexamp: linking and playing; Podcasts |
+| Plexamp: starts and asks for its linking code | Plexamp: linking and playing; Podcasts; Music and drives; the home menu |
 
 Playing Amazon Music used about 7% of the Pi 4's processor at 36 °C. Reports about other hardware are welcome.
 
@@ -114,9 +116,32 @@ It depends on what each service sends to a web browser on Linux.
 | Apple Music | Not lossless in a browser |
 | iHeartRadio | Depends on the station |
 | Podcasts | As the maker published it, often 128 to 320 kbps for DJ mixes |
+| Music | Your own files; hi-res files play, converted to the rate below |
 | Plexamp, Plex Web | Your own files |
 
 Chrome usually sends everything to the DAC at one rate, often 48 kHz, so don't expect bit-perfect output.
+
+## Home menu
+
+![The menu over a player, in landscape and portrait](docs/images/home-menu.png)
+
+Tap the house in the top corner to open the menu. The music goes on; tap the cross to go back, or another
+service to open it. On the settings page's Player tab, choose what is in the menu, move the house to the other
+corner or turn it off, and choose "Home menu" to start with it.
+
+## Your own music
+
+![Albums, an artist and the current song](docs/images/music-screens.png)
+
+**On the SD card.** On the settings page, open the Music tab and drag your music folders onto "Files on the SD
+card", or use the Upload buttons. It works from any computer with a browser, and there is no size limit per file.
+If an upload is interrupted, start it again: files that are already there are skipped.
+
+**On a drive.** Plug it in, open the Music tab and choose it. exFAT, FAT32, NTFS and ext4 drives work. StreamPI
+only reads it, so it can be unplugged at any time. A hard drive needs its own power supply or a powered USB hub.
+
+Files need no special order. Tags are used where there are any, and file and folder names otherwise; a
+`cover.jpg` or `folder.jpg` in an album's folder is shown. ALAC, AIFF, WMA and DSD files can't be played.
 
 ## Podcasts
 

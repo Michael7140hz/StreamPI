@@ -1,4 +1,5 @@
 {
+  "home": {"name": "Home menu", "url": "", "allow": [], "quality": "choose a service on the screen", "player": "home"},
   "amazon": {"name": "Amazon Music", "url": "https://music.@SITE@/", "allow": ["https://@SITE@"], "quality": "standard quality on Linux (measured about 190 kbps)"},
   "qobuz": {"name": "Qobuz", "url": "https://play.qobuz.com/", "allow": ["https://qobuz.com", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "lossless, CD quality or better; shown smaller, as it needs a wide page", "minwidth": 1024},
   "tidal": {"name": "Tidal", "url": "https://listen.tidal.com/", "allow": ["https://tidal.com", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "lossless in Chrome"},
@@ -8,6 +9,7 @@
   "iheart": {"name": "iHeartRadio", "url": "https://www.iheart.com/", "allow": ["https://iheart.com", "https://iheartradio.com", "https://imasdk.googleapis.com", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "live radio; quality depends on the station"},
   "youtube": {"name": "YouTube Music", "url": "https://music.youtube.com/", "allow": ["https://youtube.com", "https://accounts.google.com", "https://myaccount.google.com"], "quality": "up to 256 kbps with Premium"},
   "apple": {"name": "Apple Music", "url": "https://music.apple.com/", "allow": ["https://apple.com"], "quality": "not lossless in a browser"},
+  "music": {"name": "Music", "url": "http://localhost:32503/", "allow": ["http://localhost:32503"], "quality": "your own files, on the SD card or a drive", "player": "music"},
   "podcasts": {"name": "Podcasts", "url": "http://localhost:32502/", "allow": ["http://localhost:32502"], "quality": "DJ mixes and shows from the feeds on the Podcasts tab", "player": "podcasts"},
   "plexamp": {"name": "Plexamp", "url": "http://localhost:32501/", "allow": ["http://localhost:32501", "http://localhost:32500", "https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "play to this Pi from Plexamp on your phone or computer", "lan": [32400], "player": "caldera", "group": "plex"},
   "plex": {"name": "Plex Web", "url": "https://app.plex.tv/desktop/", "allow": ["https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "your own library; made for large screens", "lan": [32400], "localnet": "https://app.plex.tv", "group": "plex"}

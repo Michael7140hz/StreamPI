@@ -74,6 +74,11 @@ if command -v wob >/dev/null; then
     wob 9>&- <> "$bar" &
 fi
 
+# the home button, and the menu behind it
+home() { while alive; do /opt/streampi/bin/streampi-home; log "the home button closed; starting it again"; sleep 5; done; }
+if [ "$APP" = home ]; then home 9>&-; exit; fi
+[ "$HOME_BUTTON" = off ] || home 9>&- &
+
 prof=$HOME/apps/$APP
 if [ ! -e "$prof/Default/Preferences" ]; then
     # plain window frame (which labwc hides) instead of Chrome's own title bar

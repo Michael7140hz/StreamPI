@@ -1,10 +1,10 @@
-# StreamPI 0.6.1: software bill of materials
+# StreamPI 0.7.0: software bill of materials
 
 Written by `tools/sbom.py`; edit that file, not this one. `sbom.spdx.json` is the same list for tools (SPDX 2.3).
 
 StreamPI's own code is GPL-3.0-or-later. BlueZ's licence texts are in `src/streampi/bt/licenses/`, PatternFly's in `src/streampi/cockpit/LICENSE-patternfly.txt`.
 
-## Security review (2026-12-30)
+## Security review (2026-12-31)
 
 Taken from Debian's security tracker. It goes out of date quickly: check again before each release.
 
@@ -17,6 +17,8 @@ Taken from Debian's security tracker. It goes out of date quickly: check again b
 | Bundled BlueZ | CVE-2026-19774, -75032, -80185, -80186, -85218, -105460 | Fixed | Debian lists them as fixed in 5.88, and the official source has the fixes. Its trixie version, 5.82, still has them, which is why it isn't used. |
 | Bundled BlueZ | No CVE known: use-after-free in AVDTP | Open | In the audio part, when a connection drops. Fixed after 5.88 in BlueZ commit 43de1efcb; will come with the next release. Only pair devices you trust. |
 | PatternFly | None known | None | Styles only, no code runs. Served by Cockpit from the Pi itself; nothing is loaded from the internet. |
+| Linux file system drivers | Changes often | Limited | A hostile drive could attack the kernel when it is mounted. Only the drive chosen in the settings is ever mounted, read-only. Kernel updates come with the update runs. |
+| Mutagen, gtk-layer-shell, PyGObject, GTK 3 | None open | None | Debian lists no open CVE for them in trixie. Mutagen runs in a box without network. |
 | expat (Debian) | CVE-2026-118370, -124317, -141595, -141596 and others | Open | No fix in Debian 13 yet. Podcast feeds don't go through it. The Plexamp screen uses it for answers from your own Plex server and Caldera only. |
 | Python (Debian) | CVE-2026-103995, -147483 | Open | Minor: a podcast's site could send misleading sizes. Downloads are capped at 12 MB and the service at 400 MB of memory. |
 | Python (Debian) | CVE-2026-15308 | Not used | In html.parser, which nothing here uses. |
@@ -49,6 +51,9 @@ SHA-256 of `bt/bluetoothd`: `415e36a23ebbaa7ea1ded9a45d54f6b44f4df55efc21a247b61
 | [wlr-randr](https://packages.debian.org/trixie/wlr-randr) | trixie | MIT | Screen rotation and resolution. |
 | [squeekboard](https://packages.debian.org/trixie/squeekboard) | trixie | GPL-3.0-or-later | On-screen keyboard. |
 | [librsvg, Adwaita icons](https://packages.debian.org/trixie/librsvg2-common) | trixie | LGPL-2.1-or-later AND (LGPL-3.0-only OR CC-BY-SA-3.0) | Pictures on the keyboard's keys. Only opens its own files; web pages use Chrome's. Debian's tracker lists no open CVE for trixie. |
+| [GTK 3, PyGObject](https://packages.debian.org/trixie/gir1.2-gtk-3.0) | trixie | LGPL-2.1-or-later | The house button and home menu. |
+| [gtk-layer-shell](https://packages.debian.org/trixie/gir1.2-gtklayershell-0.1) | trixie | MIT | Keeps the home menu above other windows. |
+| [Mutagen](https://packages.debian.org/trixie/python3-mutagen) | trixie | GPL-2.0-or-later | Reads the tags of music files. Written in Python. |
 | [wob](https://packages.debian.org/trixie/wob) | trixie | ISC | Volume bar. |
 | [playerctl](https://packages.debian.org/trixie/playerctl) | trixie | LGPL-3.0-or-later | Play, pause and skip. |
 | [PipeWire (pipewire-alsa, libspa-0.2-bluetooth)](https://packages.debian.org/trixie/pipewire) | trixie | MIT | See the CVE review. pipewire-pulse is left out on purpose. |

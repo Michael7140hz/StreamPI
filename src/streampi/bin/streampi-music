@@ -1,0 +1,367 @@
+#!/usr/bin/python3 -I
+"""Music from the SD card or a drive, on the touchscreen: serves http://localhost:32503 to the player's own Chrome.
+
+streampi-helper writes where the music is to /run/streampi/music.json. A flash drive's files are
+strangers' files, so this runs boxed in (streampi-music.service): it can only read, has no internet and
+can't see the sign-ins. Chrome asks for tracks by number, never by path, so it can't ask for other files.
+"""
+import hashlib
+import html
+import http.server
+import json
+import os
+import re
+import signal
+import stat
+import sys
+import tempfile
+import threading
+import time
+
+import mutagen
+import mutagen.flac
+import mutagen.id3
+import mutagen.mp4
+
+PLACE = "/run/streampi/music.json"
+FILES = "/opt/streampi/files/"
+CACHE = os.environ.get("CACHE_DIRECTORY", "/var/cache/streampi-music")
+BUSY = os.environ.get("RUNTIME_DIRECTORY", "/run/streampi-music") + "/reading"
+PORT = 32503
+MAX_TRACKS = 50000
+EVERY = 300
+KINDS = {".mp3": "audio/mpeg", ".m4a": "audio/mp4", ".aac": "audio/aac", ".flac": "audio/flac", ".ogg": "audio/ogg", ".oga": "audio/ogg", ".opus": "audio/ogg", ".wav": "audio/wav"}
+OTHER = (".aif", ".aiff", ".alac", ".ape", ".dff", ".dsf", ".m4b", ".mpc", ".tak", ".tta", ".wma", ".wv")     # music Chrome can't play
+COVERS = ("cover", "folder", "front", "album", "albumart")
+PAGES = {"/": ("music.html", "text/html"), "/music.js": ("music.js", "text/javascript"), "/music.css": ("music.css", "text/css"), "/podcasts.css": ("podcasts.css", "text/css"), "/none.svg": ("none.svg", "image/svg+xml")}
+
+
+class Library:
+    def __init__(self):
+        self.root, self.version = "", 0
+        self.tracks, self.covers = {}, {}       # id: facts; folder: picture file
+        self.state = {"scanning": True, "done": 0, "total": 0, "missing": False, "skipped": 0}
+
+
+lib, lock, wake = Library(), threading.Lock(), threading.Event()
+
+
+def words(value, limit=300):
+    if isinstance(value, (list, tuple)):
+        value = value[0] if value else ""
+    return re.sub(r"[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]+", " ", str(value or "")).strip()[:limit]
+
+
+def count(value):
+    m = re.match(r"\s*(\d{1,4})", words(value))
+    return int(m[1]) if m else 0
+
+
+def facts(path, rel):
+    """What the page shows of one file, or None when Chrome can't play it."""
+    f = mutagen.File(path, easy=True)
+    if f is None or (path.lower().endswith(".m4a") and str(getattr(f.info, "codec", "")).startswith("alac")):
+        return None
+    folder, name = os.path.split(rel)
+    if isinstance(f.tags, mutagen.id3.ID3):       # WAV: mutagen has no plain names for its tags
+        plain = {"title": "TIT2", "artist": "TPE1", "album": "TALB", "albumartist": "TPE2", "tracknumber": "TRCK", "discnumber": "TPOS", "date": "TDRC"}
+        get = lambda k: words(f.tags[plain[k]].text) if plain[k] in f.tags else ""
+    else:
+        get = lambda k: words(f.tags.get(k)) if f.tags else ""
+    m = re.match(r"(\d{1,3})[ ._-]+(?=\S)", name)
+    year = re.match(r"\d{4}", get("date"))
+    return {"title": get("title") or words(os.path.splitext(name[m.end() if m else 0:])[0]) or words(name), "artist": get("artist"), "album": get("album") or words(os.path.basename(folder)),
+            "by": get("albumartist"), "n": count(get("tracknumber")) or (int(m[1]) if m else 0), "disc": count(get("discnumber")), "year": int(year[0]) if year else 0,
+            "secs": int(getattr(f.info, "length", 0) or 0)}
+
+
+def walk(root):
+    """Yield (relative path, stat) of every ordinary file; links are not followed, so none can lead elsewhere."""
+    todo = [""]
+    while todo:
+        folder = todo.pop()
+        try:
+            entries = sorted(os.scandir(os.path.join(root, folder)), key=lambda e: e.name)
+        except OSError:
+            continue
+        for e in entries:
+            rel = os.path.join(folder, e.name)
+            try:
+                rel.encode()
+                if e.name.startswith((".", "$")):
+                    continue
+                if e.is_dir(follow_symlinks=False):
+                    if rel.count("/") < 20:
+                        todo.append(rel)
+                elif e.is_file(follow_symlinks=False):
+                    yield rel, e.stat(follow_symlinks=False)
+            except (OSError, UnicodeError):
+                continue
+
+
+def store(path, value):
+    fd, tmp = tempfile.mkstemp(dir=CACHE)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(value, f)
+    os.replace(tmp, path)
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def scan(root):
+    """Read what is new or changed since last time; everything else comes from the cache."""
+    memory = "%s/%s.json" % (CACHE, hashlib.sha256(root.encode()).hexdigest()[:12])
+    known = load(memory)
+    try:        # the file that was being read when the last run died: leave it out from now on
+        with open(BUSY, encoding="utf-8") as f:
+            poison = f.read()
+        os.unlink(BUSY)
+    except OSError:
+        poison = ""
+    found, covers, skipped = [], {}, 0
+    for rel, st in walk(root):
+        base, ext = os.path.splitext(rel.lower())
+        if ext in KINDS and len(found) < MAX_TRACKS:
+            found.append((rel, "%d %d" % (st.st_size, st.st_mtime)))
+        elif ext in OTHER:
+            skipped += 1
+        elif ext in (".jpg", ".jpeg", ".png", ".webp") and os.path.basename(base).startswith(COVERS) and st.st_size < 20 << 20:
+            old = covers.get(os.path.dirname(rel))
+            if not old or len(rel) < len(old):
+                covers[os.path.dirname(rel)] = rel
+    for rel, mark in found:
+        if rel == poison:       # note it at once: the next one may end this run too
+            known[rel] = {"mark": mark, "bad": 1}
+            store(memory, known)
+    with lock:
+        fresh = lib.root != root or not lib.tracks
+        lib.state.update(scanning=fresh, done=0, total=len(found), missing=False)
+    now, tracks, new, told = {}, {}, 0, time.monotonic()
+    for i, (rel, mark) in enumerate(found):
+        k = known.get(rel)
+        if not isinstance(k, dict) or k.get("mark") != mark:
+            new += 1
+            k = {"mark": mark}
+            with open(BUSY, "w", encoding="utf-8") as f:
+                f.write(rel)
+            try:
+                k.update(facts(os.path.join(root, rel), rel) or {"bad": 1})
+            except Exception:       # a damaged or odd file must not stop the others
+                k["bad"] = 1
+        now[rel] = k
+        if k.get("bad"):
+            skipped += 1
+        else:
+            tracks[hashlib.sha256(rel.encode()).hexdigest()[:12]] = dict(k, rel=rel)
+        if time.monotonic() - told > 1:
+            told = time.monotonic()
+            with lock:
+                lib.state.update(scanning=True, done=i)
+            if read_place() != root:
+                break
+    try:
+        os.unlink(BUSY)
+    except OSError:
+        pass
+    if new or len(now) != len(known):
+        try:
+            store(memory, now)
+        except OSError:
+            pass
+    if read_place() != root or not os.path.isdir(root):
+        return
+    with lock:
+        if root != lib.root or tracks.keys() != lib.tracks.keys() or new or covers != lib.covers:
+            lib.version += 1
+        lib.root, lib.tracks, lib.covers = root, tracks, covers
+        lib.state.update(scanning=False, done=len(found), missing=False, skipped=skipped)
+    report()
+
+
+def report():
+    with lock:
+        s = dict(lib.state, tracks=len(lib.tracks), albums=len({(album_folder(t["rel"]), t["album"]) for t in lib.tracks.values()}), time=int(time.time()))
+    try:
+        store(CACHE + "/summary.json", s)
+    except OSError:
+        pass
+
+
+def album_folder(rel):
+    return re.sub(r"(?i)/(cd|dis[ck]) ?\d+$", "", os.path.dirname(rel))
+
+
+def read_place():
+    """The music folder, or "" while its drive isn't mounted."""
+    d = load(PLACE)
+    root, mount = d.get("root"), d.get("mount")
+    return root if isinstance(root, str) and root.startswith("/") and (not mount or os.path.ismount(str(mount))) else ""
+
+
+def watch():
+    last, device = 0, None
+    while True:
+        root = read_place()
+        try:
+            st = os.stat(root)
+            here = (root, st.st_dev, st.st_ino) if stat.S_ISDIR(st.st_mode) and os.access(root, os.R_OK | os.X_OK) else None
+        except OSError:
+            here = None
+        if here is None:
+            if device is not None or last == 0:
+                with lock:
+                    lib.root, lib.tracks, lib.covers = "", {}, {}
+                    lib.version += 1
+                    lib.state.update(scanning=False, missing=True, done=0, total=0, skipped=0)
+                report()
+            device, last = None, 1
+        elif here != device or wake.is_set() or time.monotonic() - last > EVERY:
+            wake.clear()
+            device = here
+            scan(root)
+            last = time.monotonic()
+        wake.wait(3)
+
+
+def inside(rel):
+    """Open a file of the library, never through a link. Returns a file object."""
+    with lock:
+        root = lib.root
+    here = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        parts = rel.split("/")
+        for p in parts[:-1]:
+            deeper = os.open(p, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=here)
+            os.close(here)
+            here = deeper
+        fd = os.open(parts[-1], os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=here)
+    finally:
+        os.close(here)
+    f = os.fdopen(fd, "rb")
+    if not stat.S_ISREG(os.fstat(fd).st_mode):
+        f.close()
+        raise OSError("not a file")
+    return f
+
+
+def picture(t):
+    """(type, bytes) of a track's cover: the folder's picture, or the one inside the file."""
+    with lock:
+        beside = lib.covers.get(os.path.dirname(t["rel"])) or lib.covers.get(album_folder(t["rel"]))
+    if beside:
+        with inside(beside) as f:
+            data = f.read(20 << 20)
+    else:
+        with inside(t["rel"]) as f:
+            m = mutagen.File(f)
+        data = b""
+        if getattr(m, "pictures", None):
+            data = m.pictures[0].data
+        elif m is not None and m.tags is not None:
+            if hasattr(m.tags, "getall"):
+                data = next((p.data for p in m.tags.getall("APIC")), b"")
+            elif isinstance(m, mutagen.mp4.MP4):
+                data = bytes((m.tags.get("covr") or [b""])[0])
+            elif m.tags.get("metadata_block_picture"):
+                import base64
+                data = mutagen.flac.Picture(base64.b64decode(m.tags["metadata_block_picture"][0])).data
+    for start, kind in ((b"\xff\xd8\xff", "image/jpeg"), (b"\x89PNG", "image/png"), (b"RIFF", "image/webp"), (b"GIF8", "image/gif")):
+        if data.startswith(start):
+            return kind, data
+    return None
+
+
+def home_side():
+    side = load("/run/streampi/menu.json").get("button")
+    return "home-" + side if side in ("left", "right") else ""
+
+
+class Handler(http.server.BaseHTTPRequestHandler):
+    server_version, sys_version, protocol_version = "StreamPI", "", "HTTP/1.1"
+    timeout = 60
+
+    def start(self, status, kind, size, **more):
+        self.send_response(status)
+        for k, v in {"Content-Type": kind, "Content-Length": str(size), "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+                     "Cross-Origin-Resource-Policy": "same-origin", "Content-Security-Policy": "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+                     "img-src 'self'; media-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'", **{k.replace("_", "-"): v for k, v in more.items()}}.items():
+            self.send_header(k, v)
+        self.end_headers()
+
+    def reply(self, status, kind, body, **more):
+        self.start(status, kind, len(body), **more)
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path, _, query = self.path.partition("?")
+        if self.headers.get("Host") != "localhost:%d" % PORT:       # no other web page may read this one
+            return self.reply(403, "text/plain", b"no")
+        if path in PAGES:
+            with open(FILES + PAGES[path][0], "rb") as f:
+                body = f.read().replace(b"@HOST@", html.escape(os.uname().nodename).encode()).replace(b"@HOME@", home_side().encode())
+            return self.reply(200, PAGES[path][1] + "; charset=utf-8", body)
+        if path == "/state":
+            with lock:
+                body = dict(lib.state, version=lib.version)
+            return self.reply(200, "application/json", json.dumps(body).encode())
+        if path == "/library":
+            with lock:
+                body = {"version": lib.version, "tracks": [[i, t["title"], t["artist"], t["album"], t["by"], t["n"], t["disc"], t["year"], t["secs"], t["rel"]] for i, t in lib.tracks.items()]}
+            return self.reply(200, "application/json", json.dumps(body).encode())
+        with lock:
+            t = lib.tracks.get(query.split("&")[0])
+        try:
+            if t and path == "/cover":
+                got = picture(t)
+                if not got:
+                    with open(FILES + "none.svg", "rb") as f:
+                        got = "image/svg+xml", f.read()
+                return self.reply(200, got[0], got[1], Cache_Control="private, max-age=86400")
+            elif t and path == "/file":
+                return self.sound(t)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+            return None
+        except Exception:       # gone, damaged or unplugged
+            pass
+        self.reply(404, "text/plain", b"nothing here")
+
+    def sound(self, t):
+        with inside(t["rel"]) as f:
+            size = os.fstat(f.fileno()).st_size
+            m = re.fullmatch(r"bytes=(\d{1,15})-(\d{0,15})", self.headers.get("Range", ""))
+            first, last = (int(m[1]), min(int(m[2] or size), size - 1)) if m else (0, size - 1)
+            if first > last:
+                return self.reply(416, "text/plain", b"", Content_Range="bytes */%d" % size)
+            f.seek(first)
+            kind = KINDS[os.path.splitext(t["rel"].lower())[1]]
+            self.start(206 if m else 200, kind, last - first + 1, Accept_Ranges="bytes", **({"Content_Range": "bytes %d-%d/%d" % (first, last, size)} if m else {}))
+            left = last - first + 1
+            while left:
+                block = f.read(min(left, 1 << 18))
+                if not block:
+                    self.close_connection = True
+                    return
+                self.wfile.write(block)
+                left -= len(block)
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    signal.signal(signal.SIGHUP, lambda *a: wake.set())
+    threading.Thread(target=watch, daemon=True).start()
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
+    server.serve_forever()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

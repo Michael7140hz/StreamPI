@@ -3,7 +3,7 @@
 "use strict";
 
 const HELPER = "/opt/streampi/bin/streampi-helper";
-const TABS = ["player", "podcasts", "sound", "bluetooth", "screen", "updates", "system"];
+const TABS = ["player", "music", "podcasts", "sound", "bluetooth", "screen", "updates", "system"];
 const $ = document.getElementById.bind(document);
 let st = null, tab = "player", busy = 0, admin = false;
 
@@ -72,18 +72,21 @@ async function act(node, doing, done, ...args) {
     }
 }
 
-function ask({ title, text, ok, options, danger }) {
+function ask({ title, text, ok, options, danger, input }) {
     const d = $("dialog"), s = $("dialog-select");
     $("ask-title").textContent = title;
     $("dialog-text").textContent = text;
     $("ask-yes").textContent = ok;
     $("ask-yes").className = "pf-v6-c-button " + (danger ? "pf-m-danger" : "pf-m-primary");
     $("dialog-pick").hidden = !options;
+    $("dialog-write").hidden = input === undefined;
+    $("dialog-input").value = input || "";
     s.replaceChildren(...(options || []).map(([v, t]) => make("option", { value: v, text: t })));
     d.returnValue = "cancel";
     return new Promise(resolve => {
-        d.addEventListener("close", () => resolve(d.returnValue === "ok" ? (options ? s.value : true) : null), { once: true });
+        d.addEventListener("close", () => resolve(d.returnValue === "ok" ? (options ? s.value : input !== undefined ? $("dialog-input").value.trim() : true) : null), { once: true });
         d.showModal();
+        if (input !== undefined) { $("dialog-input").focus(); $("dialog-input").select(); }
     });
 }
 
@@ -115,6 +118,15 @@ function draw() {
         if (!await ready(i.value)) { draw(); return; }
         act(null, "opening " + i.label + "…", i.label + " opens on boot from now on", ...(i.value === c.APP ? ["switch", i.value] : ["set", "APP=" + i.value]));
     });
+    put("home-button", c.HOME_BUTTON);
+    const hidden = c.HIDDEN.split(",");
+    if (!$("menu-apps").contains(document.activeElement) || !busy) $("menu-apps").replaceChildren(...st.apps.filter(a => a.id !== "home").map(a => make("div", { class: "pf-v6-c-check" },
+        make("input", { class: "pf-v6-c-check__input", type: "checkbox", id: "menu-" + a.id, checked: !hidden.includes(a.id), onchange: e => {
+            const left = hidden.filter(x => x && x !== a.id);
+            if (!e.currentTarget.checked) left.push(a.id);
+            act(null, "Saving…", "Menu saved", "set", "HIDDEN=" + left.join(","));
+        } }),
+        make("label", { class: "pf-v6-c-check__label", for: "menu-" + a.id, text: a.name }))));
     drawPlexamp();
     if ($("once").options.length !== st.apps.length) $("once").replaceChildren(...st.apps.map(a => make("option", { value: a.id, text: a.name })));
     if (!$("site").options.length) $("site").append(...st.sites.map(s => make("option", { value: s, text: "music." + s })));
@@ -178,6 +190,23 @@ async function refresh() {
 }
 
 const loaders = {
+    async music() {
+        try {
+            const m = await run("music"), size = n => n >= 1e12 ? (n / 1e12).toFixed(1) + " TB" : Math.round(n / 1e9) + " GB";
+            const list = [{ value: "sd", label: "SD card", small: "The folder " + m.sd, on: m.from === "sd" },
+                ...m.drives.map(d => ({ value: d.uuid, label: d.name, small: size(d.size) + ", " + d.type + (d.usable ? "" : ": can't be read here"), on: d.uuid === m.from }))];
+            if (m.from !== "sd" && !m.drives.some(d => d.uuid === m.from)) list.push({ value: m.from, label: "The chosen drive", small: "Not connected. It is used again as soon as you plug it in.", on: true });
+            choices($("music-places"), "place", list, i => act(null, "Opening " + i.label + "…", i.label + " is used for music", "music-source", i.value, ""));
+            $("music-form").hidden = m.from === "sd" || !m.connected;
+            put("music-folder", m.folder);
+            $("music-form").dataset.from = m.from;
+            const l = m.library, n = (k, word) => k.toLocaleString() + " " + word + (k === 1 ? "" : "s");
+            $("music-count").textContent = !l ? "Not read yet" : l.missing ? "The drive isn't connected" : n(l.tracks, "song") + " in " + n(l.albums, "album");
+            $("music-note").textContent = !m.open ? "The library is read while Music is open on the screen." : l && l.skipped ? n(l.skipped, "file") + " can't be played here." : "New files are found within five minutes.";
+            $("music-scan").hidden = !m.open; $("music-open").hidden = m.open;
+            if (!upload) browse();
+        } catch (ex) { say(ex.message, "bad"); }
+    },
     async podcasts() {
         try {
             const list = (await run("podcasts")).podcasts;
@@ -267,6 +296,10 @@ function wire() {
         if (v === "off" && !await ask({ title: "Remove the Plex choices?", text: "Plexamp and Plex Web disappear from the list, and Caldera Music and its Plex sign-in are deleted. You can turn them on again here.", ok: "Remove", danger: true })) { put("plex", "on"); return; }
         act($("plex"), "Saving…", v === "off" ? "Plex removed" : "Plex choices shown", "plex", v);
     };
+    $("home-button").onchange = () => { const v = $("home-button").value; $("home-button").blur(); act($("home-button"), "Saving…", "House button saved", "set", "HOME_BUTTON=" + v); };
+    $("music-form").onsubmit = e => { e.preventDefault(); const v = $("music-folder").value; $("music-folder").blur(); act($("music-use"), "Saving…", "Folder saved", "music-source", $("music-form").dataset.from, v); };
+    $("music-scan").onclick = () => act($("music-scan"), "One moment…", "Looking for new music", "music-scan");
+    $("music-open").onclick = () => act($("music-open"), "Opening…", "Music is open until the next restart", "switch", "music");
     $("pod-form").onsubmit = async e => {
         e.preventDefault();
         const address = $("pod-url").value.trim();
@@ -292,6 +325,7 @@ function wire() {
 }
 
 wire();
+wireFiles();
 show("player");
 const perm = cockpit.permission({ admin: true });
 perm.addEventListener("changed", async () => {

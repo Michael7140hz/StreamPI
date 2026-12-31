@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Music</title>
+<link rel="stylesheet" href="podcasts.css"><link rel="stylesheet" href="music.css"><script src="music.js" defer></script></head>
+<body class="@HOME@">
+<nav id="nav"><button data-view="albums">Albums</button><button data-view="artists">Artists</button><button data-view="folders">Folders</button><button data-view="songs">Songs</button></nav>
+<main id="top"><div id="tools"><input id="find" type="search" placeholder="Search" autocomplete="off" spellcheck="false" aria-label="Search"><button id="mix" class="pill">Shuffle all</button></div>
+<div id="grid"></div><div id="rows"></div><p id="note"></p></main>
+<main id="page" hidden><header><button id="back" class="round" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M15 4l1.8 1.8L10.6 12l6.2 6.2L15 20l-8-8z"/></svg></button><img id="page-art" alt="">
+<div class="names"><h1 id="page-title"></h1><p id="page-sub"></p></div></header>
+<div id="page-tools"><button id="page-play" class="pill main">Play</button><button id="page-mix" class="pill">Shuffle</button></div><div id="page-grid"></div><div id="list"></div></main>
+<main id="full" hidden><img id="full-art" alt=""><div class="names"><button id="close" class="round" aria-label="Close"><svg viewBox="0 0 24 24"><path d="M4 9l1.8-1.8L12 13.4l6.2-6.2L20 9l-8 8z"/></svg></button>
+<h1 id="full-title"></h1><p id="full-from"></p><h2>Up next</h2><div id="next-list"></div></div></main>
+<footer id="bar" hidden>
+<div class="seek"><span id="at">0:00</span><input id="seek" type="range" min="0" max="1" step="1" value="0" aria-label="Position"><span id="left">0:00</span></div>
+<div class="row"><button id="open" aria-label="Now playing"><img id="art" alt=""><span class="names"><b id="title"></b><span id="from"></span></span></button>
+<button class="round" id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM19 5v14l-9.5-7z"/></svg></button>
+<button class="round main" id="play" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="icon" d="M7 4v16l13-8z"/></svg></button>
+<button class="round" id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM5 5v14l9.5-7z"/></svg></button></div></footer>
+</body></html>

@@ -120,6 +120,8 @@ Worth setting now:
 | Page | Setting |
 | --- | --- |
 | Player | The service that **opens on boot** |
+| Player | What is in the **home menu**, and the corner of its house button |
+| Music | Upload your own music, or choose a drive |
 | Podcasts | Podcast addresses |
 | Sound | The **volume limit** and what pressing the knob does |
 | Screen | Rotation and the **size of buttons and text** (120–130% suits a 7-inch screen) |

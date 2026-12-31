@@ -7,6 +7,7 @@ import os
 import sys
 import tarfile
 import tempfile
+import types
 import unittest
 
 sys.dont_write_bytecode = True
@@ -20,7 +21,10 @@ def load(name):
     return mod
 
 
+for part in ("mutagen", "mutagen.flac", "mutagen.id3", "mutagen.mp4"):       # not needed for these tests
+    sys.modules.setdefault(part, types.ModuleType(part))
 helper, screen, podcasts = load("streampi-helper"), load("streampi-plexscreen"), load("streampi-podcasts")
+music, files = load("streampi-music"), load("streampi-files")
 helper.OPT = os.path.join(BIN, "..")
 
 
@@ -69,6 +73,50 @@ class Feeds(unittest.TestCase):
         for url in ("http://127.0.0.1/", "http://192.168.1.1/", "http://[::1]/", "http://169.254.169.254/"):
             self.assertRaises(podcasts.Problem, podcasts.public, url)
         self.assertEqual(podcasts.find("feed://example.com/x"), "https://example.com/x")
+
+
+class Music(unittest.TestCase):
+    """Nothing outside the music folder may be reached, by link or by name."""
+
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self.dir.name) + "/music"
+        os.makedirs(self.root + "/A/B")
+        for p, text in (("/A/B/1.mp3", "one"), ("/2.flac", "two"), ("/../secret.mp3", "secret")):
+            with open(self.root + p, "w") as f:
+                f.write(text)
+        os.symlink("../secret.mp3", self.root + "/link.mp3")
+        os.symlink("..", self.root + "/out")
+        files.ROOT = music.lib.root = self.root
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_library(self):
+        self.assertEqual(sorted(r for r, _ in music.walk(self.root)), ["2.flac", "A/B/1.mp3"])
+        with music.inside("A/B/1.mp3") as f:
+            self.assertEqual(f.read(), b"one")
+        for rel in ("link.mp3", "out/secret.mp3", "A", "nothing"):
+            self.assertRaises(OSError, music.inside, rel)
+
+    def test_file_manager(self):
+        self.assertEqual([e["name"] for e in files.cmd_list("")["entries"]], ["A", "2.flac"])
+        files.cmd_newfolder("A", "New")
+        files.cmd_rename("A/New", "Newer")
+        self.assertTrue(os.path.isdir(self.root + "/A/Newer"))
+        for bad in ("../secret.mp3", "out/secret.mp3", "link.mp3", ".hidden", "a\nb"):
+            self.assertRaises(files.Problem, files.place, bad)
+        for name in ("..", "a/b", "", ".x"):
+            self.assertRaises(files.Problem, files.cmd_rename, "2.flac", name)
+        self.assertRaises(files.Problem, files.cmd_rename, "", "x")
+
+    def test_folder_on_a_drive(self):
+        self.assertEqual(helper.music_folder("\\Music\\FLAC\\"), "Music/FLAC")
+        for bad in ("../etc", "a/../../b", "a\nb"):
+            self.assertFalse(helper.SETTINGS["MUSIC_FOLDER"][1](bad))
+        self.assertTrue(helper.SETTINGS["HIDDEN"][1]("qobuz,tidal"))
+        self.assertFalse(helper.SETTINGS["HIDDEN"][1]("home"))
+        self.assertFalse(helper.SETTINGS["MUSIC_FROM"][1]("../x"))
 
 
 class Settings(unittest.TestCase):

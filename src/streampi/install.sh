@@ -7,7 +7,7 @@
 # For Raspberry Pi OS Lite 64-bit (Debian 13 trixie). Run it again to update: settings and
 # sign-ins are kept, and options you leave out stay as they are. Works over the trial too.
 # Undo with uninstall.sh. NAME is amazon, qobuz, tidal, deezer,
-# spotify, soundcloud, iheart, podcasts, plex, youtube or apple (Plexamp is added later in the web panel).
+# spotify, soundcloud, iheart, music, podcasts, plex, youtube, apple or home (Plexamp is added later in the web panel).
 set -euo pipefail
 export LC_ALL=C PATH=/usr/sbin:/usr/bin:/sbin:/bin DEBIAN_FRONTEND=noninteractive
 
@@ -48,7 +48,7 @@ apt-get update
 apt-get install -y --no-install-recommends ca-certificates debian-archive-keyring curl gpg python3 sudo nftables procps labwc wlr-randr \
     squeekboard librsvg2-common adwaita-icon-theme playerctl dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin alsa-utils libasound2t64 zlib1g kbd \
     pipewire pipewire-bin pipewire-alsa wireplumber libspa-0.2-bluetooth rtkit bluez rfkill kmod dbus-user-session \
-    fonts-noto-core fonts-noto-cjk
+    fonts-noto-core fonts-noto-cjk python3-mutagen python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1
 apt-get install -y --no-install-recommends wob || echo "install: no wob package; the volume bar on screen won't show"
 
 echo "install: Google Chrome"
@@ -87,6 +87,11 @@ id streampi >/dev/null 2>&1 ||
     adduser --system --group --home /var/lib/streampi --shell /usr/sbin/nologin --disabled-password streampi
 usermod -aG audio,video,render,input streampi
 install -d -o streampi -g streampi -m 0700 /var/lib/streampi    # holds the sign-ins
+# your own music goes here; the account that runs the installer may add to it
+if [[ ! -d /srv/music ]]; then
+    owner=${SUDO_USER:-$(id -nu 1000 2>/dev/null || echo root)}
+    install -d -o "$owner" -g "$(id -gn "$owner")" -m 0755 /srv/music
+fi
 install -d -m 0755 /opt/streampi /etc/streampi /etc/opt/chrome/policies/managed /etc/cockpit /usr/share/cockpit
 rm -rf /opt/streampi/{bin,files,bt,icons,session} /usr/share/cockpit/streampi
 cp -r "$here/bin" "$here/files" "$here/bt" /opt/streampi/
@@ -120,7 +125,7 @@ os.symlink("streampi-blank", sys.argv[1] + "/default")
 PY
 
 install -m 0644 "$here/files/streampi-kiosk.pam" /etc/pam.d/streampi-kiosk
-install -m 0644 "$here"/files/streampi{,-firewall,-autoupdate,-bootupdate,-bt,-plexamp,-podcasts}.service "$here"/files/streampi-{auto,boot}update.timer /etc/systemd/system/
+install -m 0644 "$here"/files/streampi{,-firewall,-autoupdate,-bootupdate,-bt,-plexamp,-podcasts,-music,-ask@}.service "$here"/files/streampi-{auto,boot}update.timer "$here/files/streampi-ask.socket" /etc/systemd/system/
 install -m 0644 "$here/files/streampi-bt.dbus.conf" /etc/dbus-1/system.d/streampi-bt.conf
 [[ ! -d /etc/NetworkManager/dispatcher.d ]] ||
     install -m 0755 "$here/files/90-streampi-firewall" /etc/NetworkManager/dispatcher.d/90-streampi-firewall
@@ -156,6 +161,8 @@ systemctl mask bluetooth.service >/dev/null 2>&1 || true
 systemctl reload dbus.service || true
 systemctl enable streampi-firewall.service cockpit.socket >/dev/null
 systemctl enable streampi.service >/dev/null
+systemctl enable streampi-ask.socket >/dev/null
+systemctl restart streampi-ask.socket || echo "install: warning: the home menu can't open services until the Pi restarts"
 check() { "$@" || die "could not save the settings: $("$@" || true)"; }
 [[ -z $dac ]] || check "$helper" set-dac "$dac" >/dev/null
 check "$helper" set --save-only "${sets[@]}" >/dev/null

@@ -33,3 +33,6 @@ header { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
 #full-art { align-self: center; flex: none; width: min(70vw, 38vh); aspect-ratio: 1; border-radius: 12px; } #full h1 { padding-right: 64px; }
 #notes { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 12px; color: #c6d2d7; line-height: 1.5; }
 @media (orientation: landscape) { #full { flex-direction: row; } #full-art { align-self: flex-start; position: sticky; top: 0; width: min(38vw, 58vh); } #full .names { flex: 1; } }
+/* room for the home button, which floats over the page's top corner */
+.home-right main > h1, .home-right header { padding-right: 60px; } .home-left main > h1, .home-left header { padding-left: 60px; }
+@media (orientation: landscape) { .home-right #full .names { padding-right: 60px; } .home-left #full { padding-left: 76px; } }

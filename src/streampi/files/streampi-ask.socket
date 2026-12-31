@@ -1,0 +1,14 @@
+# Where the home menu asks for another service. Only the player's account can use it.
+[Unit]
+Description=StreamPI home menu requests
+
+[Socket]
+ListenStream=/run/streampi-ask.sock
+SocketUser=streampi
+SocketMode=0600
+Accept=yes
+MaxConnections=2
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

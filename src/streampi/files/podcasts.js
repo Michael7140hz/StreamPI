@@ -14,7 +14,7 @@ const day = t => t ? new Date(t * 1000).toLocaleDateString("en", { month: "short
 const long = s => !s ? "" : s < 5400 ? Math.max(1, Math.round(s / 60)) + " min" : Math.floor(s / 3600) + " h " + Math.round(s % 3600 / 60) % 60 + " min";
 const get = async path => { const r = await fetch(path); if (!r.ok) throw new Error(r.status); return r.json(); };
 function make(tag, text) { const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n; }
-function picture(img, url) { if (img.dataset.url === url) return; img.dataset.url = url; if (url) img.src = url; else img.removeAttribute("src"); }
+function picture(img, url) { if (img.dataset.url === url) return; img.dataset.url = url; img.onerror = () => { img.onerror = null; img.src = "none.svg"; }; img.src = url || "none.svg"; }
 function go(name) { for (const id of ["home", "show", "full"]) $(id).hidden = id !== name; }
 
 // --- lists
