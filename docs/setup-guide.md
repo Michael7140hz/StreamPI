@@ -120,7 +120,7 @@ Worth setting now:
 | Page | Setting |
 | --- | --- |
 | Player | The service that **opens on boot** |
-| Player | What is in the **home menu**, and the corner of its house button |
+| Player | What is in the **home menu**, how it opens, and its icons |
 | Music | Upload your own music, or choose a drive |
 | Podcasts | Podcast addresses |
 | Sound | The **volume limit** and what pressing the knob does |

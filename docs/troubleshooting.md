@@ -83,8 +83,10 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 
 | Problem | Try |
 | --- | --- |
-| The house covers something | Move it to the other corner: Player > House button |
-| No house on the screen | Check Player > House button. Then see `sudo journalctl -b _UID=$(id -u streampi) --no-pager \| grep home` |
+| Swiping up does nothing | Start on the handle at the very bottom and drag up about 2 cm. If the panel is weak at its edge, use a house button: Player > Open it by |
+| No handle on the screen | Check Player > Open it by. Then see `sudo journalctl -b _UID=$(id -u streampi) --no-pager \| grep home` |
+| A service keeps its letter | Its website offered no usable icon. Use Player > Choose picture |
+| The house button covers something | Use swiping instead, or the other corner |
 | "Couldn't open it" | `sudo systemctl status streampi-ask.socket` should say it is listening. Restarting the Pi puts it back |
 
 ## Podcasts

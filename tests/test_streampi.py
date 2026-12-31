@@ -1,4 +1,5 @@
 """Tests that need no Pi: python3 -m unittest discover tests"""
+import base64
 import hashlib
 import importlib.machinery
 import importlib.util
@@ -24,7 +25,7 @@ def load(name):
 for part in ("mutagen", "mutagen.flac", "mutagen.id3", "mutagen.mp4"):       # not needed for these tests
     sys.modules.setdefault(part, types.ModuleType(part))
 helper, screen, podcasts = load("streampi-helper"), load("streampi-plexscreen"), load("streampi-podcasts")
-music, files = load("streampi-music"), load("streampi-files")
+music, files, icons = load("streampi-music"), load("streampi-files"), load("streampi-icons")
 helper.OPT = os.path.join(BIN, "..")
 
 
@@ -117,6 +118,24 @@ class Music(unittest.TestCase):
         self.assertTrue(helper.SETTINGS["HIDDEN"][1]("qobuz,tidal"))
         self.assertFalse(helper.SETTINGS["HIDDEN"][1]("home"))
         self.assertFalse(helper.SETTINGS["MUSIC_FROM"][1]("../x"))
+
+
+class Icons(unittest.TestCase):
+    def png(self, w, h):
+        return b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR" + w.to_bytes(4, "big") + h.to_bytes(4, "big") + bytes(200)
+
+    def test_only_sensible_png(self):
+        self.assertEqual([icons.width(self.png(*s)) for s in ((180, 180), (512, 512), (32, 32), (60000, 60000), (300, 100))], [180, 512, 0, 0, 0])
+        self.assertEqual(icons.width(b"\xff\xd8\xff" + bytes(300)), 0)
+        with tempfile.TemporaryDirectory() as d:
+            helper.save_icon(d, "tidal", base64.b64encode(self.png(180, 180)).decode())
+            self.assertEqual(os.listdir(d), ["tidal.png"])
+            for bad in ("", "x", base64.b64encode(b"<svg/>").decode(), base64.b64encode(self.png(60000, 10)).decode()):
+                self.assertRaises(helper.UserError, helper.save_icon, d, "qobuz", bad)
+
+    def test_best_first(self):
+        page = '<link rel="icon" sizes="192x192" href="/tab.png"><link rel="apple-touch-icon" sizes="120x120" href="a.png"><link rel="apple-touch-icon" sizes="180x180" href="b.png"><link rel="icon" href="file:///x">'
+        self.assertEqual(icons.offered(page, "https://e.com/p/"), ["https://e.com/p/b.png", "https://e.com/p/a.png", "https://e.com/tab.png"])
 
 
 class Settings(unittest.TestCase):

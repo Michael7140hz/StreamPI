@@ -22,7 +22,7 @@ streampi.service (user streampi, tty7)
   ExecStartPre  streampi-helper prepare    clean up, write Chrome policy, screen config, firewall
   ExecStart     labwc -s streampi-session
                   screen rotation, sound settings, volume guard
-                  streampi-home (house button and menu), squeekboard, wob, (Plexamp only) streampi-plexscreen
+                  streampi-home (swipe handle and home menu), squeekboard, wob, (Plexamp only) streampi-plexscreen
                   Chrome, reopened if it closes
 Cockpit page ──> streampi-helper COMMAND (root, JSON answers)
 Cockpit page ──> streampi-files COMMAND, and Cockpit's own upload channel (the signed-in account, never root)
@@ -40,7 +40,8 @@ knob, media keys ──> labwc ──> streampi-key
 | `bin/streampi-podcasts` | same | Fetches feeds and serves the podcast screen on `localhost:32502`; also checks new addresses |
 | `files/podcasts.*` | `/opt/streampi/files/` | The podcast screen |
 | `bin/streampi-music`, `files/music.*` | same | Reads the music library and serves its screen on `localhost:32503` |
-| `bin/streampi-home` | same | The house button and the menu: GTK 3 with layer-shell, above every window |
+| `bin/streampi-home` | same | The handle to swipe from and the home menu: GTK 3 with layer-shell, above every window |
+| `bin/streampi-icons` | same | Finds the icons on the services' websites; run in a box by the helper |
 | `bin/streampi-files`, `cockpit/files.js` | same | The file manager on the Music tab |
 | `files/services.json` | `/opt/streampi/files/` | The services: address, allowed sites, notes |
 | `files/policy.json`, `rc.xml` | same | Templates for Chrome's policy and labwc |
@@ -58,6 +59,7 @@ knob, media keys ──> labwc ──> streampi-key
 | `/srv/music/` | Your music; belongs to the account that ran the installer |
 | `/etc/systemd/system/media-streampi.mount` | The chosen drive; exists only while one is chosen |
 | `/var/cache/streampi-music/` | Tags read so far; safe to delete |
+| `/etc/streampi/icons/`, `/var/cache/streampi/icons/` | Menu pictures: your own, and those from the services' sites |
 | `/var/lib/streampi/volume` | The volume |
 | `/var/lib/bluetooth/` | Paired speakers |
 | `/var/lib/streampi/caldera/` | Caldera's sign-in and cache |
@@ -83,6 +85,7 @@ Keep these in mind; each cost a release.
 - **No battery clock.** Wait for the network time before using apt.
 - **Cockpit signs out when idle,** which would cut long uploads; `files.js` counts as activity while one runs.
 - **`top` is taken.** A page script can't have a function called `top`; `node --check` doesn't notice.
+- **Cockpit's page rules** allow `data:` pictures but not `blob:` ones. Test pages in a real Cockpit, not only with stand-ins.
 - **Never add `--no-sandbox`, `RestrictNamespaces=` or a seccomp filter to the player.** They remove
   or weaken Chrome's sandbox.
 
@@ -154,7 +157,11 @@ services' own pages; those belong to them.
 - `streampi-ask.socket` is the player's only way to ask root for anything. Keep it to names from `services.json`.
 - The file manager must stay free of `superuser`. Uploads go through Cockpit's `fsreplace1` in 16 KB blocks, so there is
   no limit on file size; 500 MB of the card is kept free.
-- Services' logos belong to them, so the menu shows letters. Don't add logos.
+- Services' logos belong to them: never put one in this repository. Icons are fetched by each Pi from the service's own
+  website, where it is offered for shortcuts. Apple's app directory isn't used, because its terms allow app icons only for
+  promoting its store.
+- Keep menu pictures PNG only, checked by `save_icon()`: gdk-pixbuf's JPEG, ICO and ICNS readers had open flaws in Debian 13.
+- The swipe strip reserves its space (exclusive zone). Without that it would cover the bottom of every page.
 
 ### The settings page's look
 

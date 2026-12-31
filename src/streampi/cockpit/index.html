@@ -55,12 +55,14 @@
 <div class="pf-v6-c-card wide">
 <div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Home menu</h2></div>
 <div class="pf-v6-c-card__body">
-<p class="note">The house button on the screen opens a menu of services. Music goes on until you pick another one.</p>
+<p class="note">A menu of services on the screen. Music goes on until you pick another one, or close the service with the button in the menu. To start with the menu, choose “Home menu” above.</p>
 <div class="pf-v6-c-form">
-<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="home-button"><span class="pf-v6-c-form__label-text">House button</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="home-button"><option value="right">Top right</option><option value="left">Top left</option><option value="off">Off</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="home-open"><span class="pf-v6-c-form__label-text">Open it by</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="home-open"><option value="swipe">Swiping up from the bottom edge</option><option value="right">A house button, top right</option><option value="left">A house button, top left</option><option value="off">Not at all</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
+<div class="pf-v6-c-form__group"><div class="pf-v6-c-form__group-label"><label class="pf-v6-c-form__label" for="icons"><span class="pf-v6-c-form__label-text">Icons</span></label></div><div class="pf-v6-c-form__group-control"><span class="pf-v6-c-form-control"><select id="icons"><option value="letters">Letters</option><option value="sites">Each service's own icon</option></select><span class="pf-v6-c-form-control__utilities"><span class="pf-v6-c-form-control__toggle-icon"><svg class="pf-v6-svg" aria-hidden="true"><use href="#i-caret"/></svg></span></span></span></div></div>
 </div>
-<p class="note" id="menu-help">In the menu:</p>
-<div class="choices apps" id="menu-apps" role="group" aria-labelledby="menu-help"></div>
+<table class="pf-v6-c-table pf-m-compact" aria-label="Services in the menu"><tbody class="pf-v6-c-table__tbody" id="menu-apps"></tbody></table>
+<p class="note">Untick a service to leave it out. Icons come from each service's website, which some may not offer; use “Choose picture” for any other, such as the icon from an app store.</p>
+<input type="file" id="icon-pick" accept="image/*" hidden>
 </div></div>
 <div class="pf-v6-c-card wide" id="plexamp-card" hidden>
 <div class="pf-v6-c-card__title"><h2 class="pf-v6-c-card__title-text">Plexamp</h2></div>

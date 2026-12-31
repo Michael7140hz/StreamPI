@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
-"""The home button in a corner of the screen, and the menu of services it opens.
+"""The home menu: large buttons for all services, opened by swiping up from the bottom edge.
 
-Both float above whatever is open, so music goes on while the menu shows. Started by
+The handle to swipe from has its own strip of screen, so it never covers part of an app; a house button in
+a top corner can be used instead. The menu floats above whatever is open, so music goes on. Started by
 streampi-session. /run/streampi/menu.json, written by streampi-helper, says what to show. Opening another
 service needs root: this only sends its name to /run/streampi-ask.sock, and streampi-helper decides.
 """
@@ -19,7 +20,7 @@ os.environ["NO_AT_BRIDGE"] = "1"      # no accessibility bus here
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
+from gi.repository import Gdk, GdkPixbuf, GLib, Gtk, GtkLayerShell, Pango  # noqa: E402
 
 MENU = "/run/streampi/menu.json"
 ASK = "/run/streampi-ask.sock"
@@ -34,6 +35,8 @@ window.corner { background: transparent; }
 button { background: none; border: none; box-shadow: none; text-shadow: none; -gtk-icon-shadow: none; padding: 0; color: #e9eff1; outline: none; min-width: 0; min-height: 0; }
 .corner button { background: rgba(15, 20, 23, .62); border: 1px solid rgba(233, 239, 241, .30); border-radius: %(r)dpx; }
 .corner button:active, .round:active { background: #35424a; }
+.bar { background: #0f1417; } .handle { background: #6b7c85; border-radius: %(pill)dpx; } .grabbed .handle { background: #41d6b3; }
+.pill { background: #232d33; border-radius: %(r)dpx; padding: 0 %(pad)dpx; } .pill:active { background: #35424a; }
 .clock { font-size: %(big)dpx; } .soft { color: #9fb0b8; font-size: %(small)dpx; } .name { font-size: %(text)dpx; } .bad { color: #ffb38a; font-size: %(small)dpx; }
 .tile { border-radius: %(tile_r)dpx; color: #ffffff; } .tile label { font-size: %(letter)dpx; }
 .app:active .tile { background: #35424a; }
@@ -71,6 +74,28 @@ def label(text, css, wide=20, lines=1, align=0.5):
         n.set_justify(Gtk.Justification.CENTER)
     n.get_style_context().add_class(css)
     return n
+
+
+def picture(path, size, round_by):
+    """A service's icon at the size of its tile, with round corners, or None. PNG only."""
+    if not path:
+        return None
+    try:
+        with open(path, "rb") as f:
+            if f.read(8) != b"\x89PNG\r\n\x1a\n":
+                return None
+        small = "%s/streampi-icon-%s-%d.png" % (os.environ["XDG_RUNTIME_DIR"], os.path.basename(path)[:-4], size)
+        if not os.path.exists(small) or os.stat(small).st_mtime < os.stat(path).st_mtime:
+            GdkPixbuf.Pixbuf.new_from_file_at_scale(path, size, size, False).savev(small, "png", [], [])
+        css = Gtk.CssProvider()
+        css.load_from_data(('.icon { background: #ffffff url("file://%s") center / cover no-repeat; border-radius: %dpx; }' % (small, round_by)).encode())
+    except (GLib.Error, OSError, KeyError):
+        return None
+    b = Gtk.Box()
+    b.set_size_request(size, size)
+    b.get_style_context().add_class("icon")
+    b.get_style_context().add_provider(css, 860)
+    return b
 
 
 def button(child, css, run, w=-1, h=-1):
@@ -118,13 +143,15 @@ class Home:
         z = lambda n: int(n * self.z)
         self.px = z
         css = Gtk.CssProvider()
-        css.load_from_data((CSS % {"r": z(24), "big": z(24), "small": z(13), "text": z(14), "tile_r": z(18), "letter": z(30), "ring": z(2), "ring2": z(4)}).encode())
+        css.load_from_data((CSS % {"r": z(24), "big": z(24), "small": z(13), "text": z(14), "tile_r": z(18), "letter": z(30), "ring": z(2), "ring2": z(4), "pill": z(3), "pad": z(16)}).encode())
         Gtk.StyleContext.add_provider_for_screen(Gdk.Screen.get_default(), css, 900)
-        self.corner, self.menu = None, None
+        self.corner, self.menu, self.drag, self.built = None, None, None, 0
         if self.alone:
             self.show()
-        elif self.c.get("button") in ("left", "right"):
+        elif self.c.get("open") in ("left", "right"):
             self.corner = self.make_corner()
+        elif self.c.get("open") == "swipe":
+            self.bar = self.make_bar()
 
     def surface(self, css, *edges):
         w = Gtk.Window()
@@ -142,7 +169,7 @@ class Home:
         return w
 
     def make_corner(self):
-        z, left = self.px, self.c["button"] == "left"
+        z, left = self.px, self.c["open"] == "left"
         side = GtkLayerShell.Edge.LEFT if left else GtkLayerShell.Edge.RIGHT
         w = self.surface("corner", GtkLayerShell.Edge.TOP, side)
         GtkLayerShell.set_margin(w, GtkLayerShell.Edge.TOP, z(7))
@@ -150,6 +177,31 @@ class Home:
         b = button(image("go-home-symbolic", z(22)), "home", self.show, z(48), z(48))
         b.set_tooltip_text(None)
         w.add(b)
+        w.show_all()
+        return w
+
+    def make_bar(self):
+        """The strip along the bottom. Its space is taken from the apps, so nothing of theirs is behind it."""
+        z, e = self.px, GtkLayerShell.Edge
+        w = self.surface("bar", e.BOTTOM, e.LEFT, e.RIGHT)
+        GtkLayerShell.set_exclusive_zone(w, z(20))
+        w.set_size_request(-1, z(20))
+        handle = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        handle.set_size_request(z(120), z(5))
+        handle.get_style_context().add_class("handle")
+        w.add(handle)
+        w.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK | Gdk.EventMask.BUTTON_MOTION_MASK | Gdk.EventMask.TOUCH_MASK)
+        self.drag = Gtk.GestureDrag.new(w)
+        style = w.get_style_context()
+
+        def move(_gesture, _dx, dy):
+            if dy < -z(45) and not self.menu:
+                style.remove_class("grabbed")
+                self.show()
+        self.drag.connect("drag-begin", lambda *_: style.add_class("grabbed"))
+        self.drag.connect("drag-update", move)
+        self.drag.connect("drag-end", lambda *_: style.remove_class("grabbed"))
+        self.drag.connect("cancel", lambda *_: style.remove_class("grabbed"))
         w.show_all()
         return w
 
@@ -170,6 +222,11 @@ class Home:
 
     def build(self):
         z, e = self.px, GtkLayerShell.Edge
+        try:        # services and icons may have changed since
+            self.built = os.stat(MENU).st_mtime
+            self.c.update(apps=config()["apps"])
+        except (OSError, ValueError, KeyError):
+            pass
         w = self.surface("menu", e.TOP, e.BOTTOM, e.LEFT, e.RIGHT)
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
 
@@ -181,12 +238,15 @@ class Home:
         # where the home button was, a way back: tapping the same spot twice changes nothing
         if not self.alone:
             back = button(image("window-close-symbolic", z(22)), "round", self.hide, z(48), z(48))
-            if self.c.get("button") == "left":
+            if self.c.get("open") == "left":
                 top.set_margin_start(z(7))
                 top.pack_start(back, False, False, 0)
                 top.reorder_child(back, 0)
             else:
                 top.pack_end(back, False, False, 0)
+            here = next((a["name"] for a in self.c["apps"] if a["id"] == self.c["current"]), "app")
+            leave = button(label("Close " + here, "name", 22), "pill", lambda: self.choose({"id": "home", "name": here}, "Closing "), -1, z(40))
+            top.pack_end(leave, False, False, 0)
         else:
             top.set_size_request(-1, z(48))
         page.pack_start(top, False, False, 0)
@@ -232,7 +292,7 @@ class Home:
         css = Gtk.CssProvider()
         css.load_from_data(b".tile { background: %s; }" % tint.encode())
         face.get_style_context().add_provider(css, 850)
-        inner = image(ICONS[a["id"]], z(36)) if a["id"] in ICONS else Gtk.Label(label=a["name"][:1].upper())
+        inner = picture(a.get("icon"), z(78), z(18)) or (image(ICONS[a["id"]], z(36)) if a["id"] in ICONS else Gtk.Label(label=a["name"][:1].upper()))
         face.set_center_widget(inner)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=z(6), margin=z(5))
         box.pack_start(face, False, False, 0)
@@ -248,7 +308,7 @@ class Home:
         s.add_class(css)
         self.note.set_text(text)
 
-    def choose(self, a):
+    def choose(self, a, doing="Opening "):
         if self.waiting:
             return
         if a["id"] == self.c["current"]:
@@ -256,7 +316,7 @@ class Home:
         self.waiting = True
         self.scroll.set_sensitive(False)
         self.scroll.set_opacity(0.45)
-        self.say("Opening " + a["name"] + "…")
+        self.say(doing + a["name"] + "…")
 
         def done(problem):
             if problem:
@@ -287,6 +347,15 @@ class Home:
         def again():
             if self.menu is not shown:
                 return False
+            try:
+                if os.stat(MENU).st_mtime != self.built and not self.waiting:
+                    old = self.menu
+                    self.build()
+                    self.refresh()
+                    old.destroy()
+                    return False
+            except OSError:
+                pass
             self.clock.set_text(time.strftime("%-I:%M %p") if self.c.get("clock") != "24" else time.strftime("%H:%M"))
             self.look()
             return True

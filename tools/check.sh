@@ -6,7 +6,7 @@ s=src/streampi ver=$(cat src/streampi/VERSION)
 shellcheck $s/install.sh $s/uninstall.sh $s/bin/streampi-{key,session,plexamp} $s/files/90-streampi-firewall tools/*.sh
 python3 - <<'P'
 import ast, json
-for f in ("bin/streampi-helper", "bin/streampi-plexscreen", "bin/streampi-podcasts", "bin/streampi-music", "bin/streampi-home", "bin/streampi-files"):
+for f in ("bin/streampi-helper", "bin/streampi-plexscreen", "bin/streampi-podcasts", "bin/streampi-music", "bin/streampi-home", "bin/streampi-files", "bin/streampi-icons"):
     ast.parse(open("src/streampi/" + f).read())
 for f in ("files/services.json", "files/policy.json", "cockpit/manifest.json"):
     json.load(open("src/streampi/" + f))

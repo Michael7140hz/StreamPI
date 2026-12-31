@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 (2026-12-31)
+
+- The home menu now opens by swiping up from the bottom edge. The handle has its own strip of screen, so nothing
+  covers the services' pages any more. The house button from 0.7.0 is still there as a choice, but is off now.
+- New: "Close" in the home menu leaves the open service and stays in the menu.
+- New: the menu can show each service's own icon, fetched from its website, or any picture you choose.
+- Changing what is in the menu no longer restarts the player.
+- Security: icons are fetched and checked in a box, and only PNG files are kept. Debian's reader for JPEG and
+  other kinds has open flaws.
+
 ## 0.7.0 (2026-12-31)
 
 - New: Music, a player for your own files. It reads a folder on the SD card, or a flash drive or hard drive you

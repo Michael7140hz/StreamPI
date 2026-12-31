@@ -34,7 +34,8 @@ function icon(name) {
 // messages from the helper start with a small letter
 const sentence = text => !text ? "" : /^i[A-Z]/.test(text) ? text : text[0].toUpperCase() + text.slice(1);
 
-function run(...args) {
+const run = (...args) => send_to(null, ...args);
+function send_to(input, ...args) {
     return new Promise((resolve, reject) => {
         let text = "";
         const answer = failure => {
@@ -43,8 +44,9 @@ function run(...args) {
                 if (j.error) reject(new Error(j.error)); else if (failure) reject(failure); else resolve(j);
             } catch (e) { reject(failure || new Error("Unexpected reply from the Pi")); }
         };
-        cockpit.spawn([HELPER, ...args], { superuser: "require", err: "message" })
-            .stream(d => { text += d; })
+        const p = cockpit.spawn([HELPER, ...args], { superuser: "require", err: "message" });
+        if (input !== null) p.input(input);
+        p.stream(d => { text += d; })
             .then(() => answer(null))
             .catch(ex => answer(new Error(ex.message || String(ex))));
     });
@@ -118,15 +120,8 @@ function draw() {
         if (!await ready(i.value)) { draw(); return; }
         act(null, "opening " + i.label + "…", i.label + " opens on boot from now on", ...(i.value === c.APP ? ["switch", i.value] : ["set", "APP=" + i.value]));
     });
-    put("home-button", c.HOME_BUTTON);
-    const hidden = c.HIDDEN.split(",");
-    if (!$("menu-apps").contains(document.activeElement) || !busy) $("menu-apps").replaceChildren(...st.apps.filter(a => a.id !== "home").map(a => make("div", { class: "pf-v6-c-check" },
-        make("input", { class: "pf-v6-c-check__input", type: "checkbox", id: "menu-" + a.id, checked: !hidden.includes(a.id), onchange: e => {
-            const left = hidden.filter(x => x && x !== a.id);
-            if (!e.currentTarget.checked) left.push(a.id);
-            act(null, "Saving…", "Menu saved", "set", "HIDDEN=" + left.join(","));
-        } }),
-        make("label", { class: "pf-v6-c-check__label", for: "menu-" + a.id, text: a.name }))));
+    put("home-open", c.HOME_OPEN); put("icons", c.ICONS);
+    drawMenu();
     drawPlexamp();
     if ($("once").options.length !== st.apps.length) $("once").replaceChildren(...st.apps.map(a => make("option", { value: a.id, text: a.name })));
     if (!$("site").options.length) $("site").append(...st.sites.map(s => make("option", { value: s, text: "music." + s })));
@@ -161,6 +156,42 @@ function draw() {
         .map(([v, k]) => line(make("th", { class: "pf-v6-c-table__th", scope: "row", text: k }), make("td", { class: "pf-v6-c-table__td", text: v }))));
 }
 
+let icons = {};
+function drawMenu() {
+    if (busy && $("menu-apps").contains(document.activeElement)) return;
+    const hidden = st.conf.HIDDEN.split(",");
+    $("menu-apps").replaceChildren(...st.apps.filter(a => a.id !== "home").map(a => {
+        const own = icons[a.id] && icons[a.id].own;
+        return line(
+            make("td", { class: "pf-v6-c-table__td tick" }, make("input", { class: "pf-v6-c-check__input", type: "checkbox", id: "menu-" + a.id, checked: !hidden.includes(a.id), onchange: e => {
+                const left = hidden.filter(x => x && x !== a.id);
+                if (!e.currentTarget.checked) left.push(a.id);
+                act(null, "Saving…", "Menu saved", "set", "HIDDEN=" + left.join(","));
+            } })),
+            make("td", { class: "pf-v6-c-table__td tick" }, icons[a.id] ? make("img", { class: "app-icon", alt: "", src: "data:image/png;base64," + icons[a.id].png }) : make("span", { class: "app-icon", text: a.name[0] })),
+            cell(make("label", { for: "menu-" + a.id, text: a.name })),
+            cell(make("div", { class: "actions" }, own ? button("Remove picture", "link", e => act(e.currentTarget, "Removing…", "Picture removed", "icon-clear", a.id)) : null,
+                button("Choose picture", "link", () => { $("icon-pick").dataset.app = a.id; $("icon-pick").click(); }))));
+    }));
+}
+
+// Make any picture a small square PNG. Drawing it anew also leaves behind whatever else the file held.
+async function squared(file) {
+    if (file.size > 20e6) throw new Error("that picture is too large");
+    const img = new Image();
+    try {       // Cockpit's page rules allow data: pictures, not blob: ones
+        img.src = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(file); });
+        await img.decode();
+    } catch (e) { throw new Error("that file isn't a picture this browser can read"); }
+    const c = document.createElement("canvas"), side = Math.min(img.naturalWidth, img.naturalHeight);
+    c.width = c.height = 256;
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    if (side) g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+    else g.drawImage(img, 0, 0, 256, 256);
+    return c.toDataURL("image/png").split(",")[1];
+}
+
 function drawPlexamp() {
     const p = st.plexamp, open = st.current === "plexamp";
     $("plexamp-card").hidden = !(p.job === "running" || p.job === "failed" || (p.version && open));
@@ -190,6 +221,7 @@ async function refresh() {
 }
 
 const loaders = {
+    async player() { try { icons = (await run("icons")).icons; if (st) drawMenu(); } catch (ex) { say(ex.message, "bad"); } },
     async music() {
         try {
             const m = await run("music"), size = n => n >= 1e12 ? (n / 1e12).toFixed(1) + " TB" : Math.round(n / 1e9) + " GB";
@@ -296,7 +328,20 @@ function wire() {
         if (v === "off" && !await ask({ title: "Remove the Plex choices?", text: "Plexamp and Plex Web disappear from the list, and Caldera Music and its Plex sign-in are deleted. You can turn them on again here.", ok: "Remove", danger: true })) { put("plex", "on"); return; }
         act($("plex"), "Saving…", v === "off" ? "Plex removed" : "Plex choices shown", "plex", v);
     };
-    $("home-button").onchange = () => { const v = $("home-button").value; $("home-button").blur(); act($("home-button"), "Saving…", "House button saved", "set", "HOME_BUTTON=" + v); };
+    setting("home-open", "HOME_OPEN", "home menu");
+    $("icons").onchange = async () => {
+        const v = $("icons").value; $("icons").blur();
+        if (v === "letters") { act($("icons"), "Saving…", "The menu shows letters", "set", "ICONS=letters"); return; }
+        const r = await act($("icons"), "Getting the icons from the services' websites… this can take a minute", "Icons saved", "icons-get");
+        if (r) say(r.found + " icons found" + (r.missing.length ? "; not found: " + r.missing.join(", ") : ""), "ok");
+    };
+    $("icon-pick").onchange = async e => {
+        const file = e.target.files[0], id = e.target.dataset.app;
+        e.target.value = "";
+        if (!file) return;
+        try { say("Saving…"); await send_to(await squared(file), "icon-set", id); say("Picture saved", "ok"); } catch (ex) { say(ex.message, "bad"); }
+        loaders.player();
+    };
     $("music-form").onsubmit = e => { e.preventDefault(); const v = $("music-folder").value; $("music-folder").blur(); act($("music-use"), "Saving…", "Folder saved", "music-source", $("music-form").dataset.from, v); };
     $("music-scan").onclick = () => act($("music-scan"), "One moment…", "Looking for new music", "music-scan");
     $("music-open").onclick = () => act($("music-open"), "Opening…", "Music is open until the next restart", "switch", "music");

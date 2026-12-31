@@ -1,4 +1,4 @@
-# StreamPI 0.7.0
+# StreamPI 0.8.0
 
 Turns a Raspberry Pi with a small touchscreen into a desktop player for streaming services and your own music.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound
@@ -29,7 +29,7 @@ supported by Amazon, Apple, Deezer, Google, iHeart, Plex, Qobuz, SoundCloud, Spo
 
 - Opens a service of your choice at start: Amazon Music (default), Qobuz, Tidal, Deezer, Spotify,
   SoundCloud, iHeartRadio, YouTube Music, Apple Music, Music (your own files), Podcasts, Plexamp or Plex Web.
-- Or opens a home menu with all of them. A house button on the screen brings the menu back at any time.
+- Or opens a home menu with all of them. Swipe up from the bottom edge to bring the menu back at any time.
 - Works with a USB media knob: turn for volume, press to play or pause.
 - Keeps the volume under a limit you choose.
 - Plays through a DAC HAT, USB DAC, HDMI, the headphone jack or Bluetooth speakers and headphones.
@@ -125,9 +125,16 @@ Chrome usually sends everything to the DAC at one rate, often 48 kHz, so don't e
 
 ![The menu over a player, in landscape and portrait](docs/images/home-menu.png)
 
-Tap the house in the top corner to open the menu. The music goes on; tap the cross to go back, or another
-service to open it. On the settings page's Player tab, choose what is in the menu, move the house to the other
-corner or turn it off, and choose "Home menu" to start with it.
+Swipe up from the handle at the bottom edge to open the menu. The music goes on: tap the cross to go back, or
+another service to open it. "Close" leaves the open service and stays in the menu.
+
+On the settings page's Player tab you can:
+
+- choose "Home menu" to start with it
+- open it with a house button in a top corner instead
+- leave services out
+- show **each service's own icon** instead of letters. The Pi fetches them from the services' websites; where one
+  offers none, choose a picture yourself. StreamPI doesn't include any logos, as they belong to their owners.
 
 ## Your own music
 

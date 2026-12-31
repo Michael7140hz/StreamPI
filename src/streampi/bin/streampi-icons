@@ -1,0 +1,97 @@
+#!/usr/bin/python3 -I
+"""Find the icons the services' own websites offer for a shortcut to them.
+
+stdin: {"tidal": "https://listen.tidal.com/", ...}; answer: {"tidal": "PNG as base64" or null, ...}.
+Run by streampi-helper as the player's account in a box, like the podcast reader, whose careful
+download and tag reading it uses. Only PNG is accepted: Debian's reader for other kinds has open flaws.
+"""
+import base64
+import concurrent.futures
+import importlib.machinery
+import importlib.util
+import json
+import struct
+import sys
+
+sys.dont_write_bytecode = True
+_loader = importlib.machinery.SourceFileLoader("podcasts", __file__.rsplit("/", 1)[0] + "/streampi-podcasts")
+podcasts = importlib.util.module_from_spec(importlib.util.spec_from_loader("podcasts", _loader))
+_loader.exec_module(podcasts)
+
+MAX = 1 << 20
+AS = {"User-Agent": "Mozilla/5.0 (X11; Linux aarch64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Safari/537.36 StreamPI", "Accept": "*/*"}
+
+
+def width(data):
+    """The width of a square PNG of a useful size, or 0."""
+    if not 100 < len(data) <= MAX or data[:16] != b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR":
+        return 0
+    w, h = struct.unpack(">II", data[16:24])
+    return w if 96 <= w <= 1024 and abs(w - h) <= 2 else 0
+
+
+def largest(sizes):
+    found = [int(s.split("x")[0]) for s in str(sizes or "").lower().split() if s.split("x")[0].isdigit()]
+    return max(found or [0])
+
+
+def offered(page, base):
+    """Addresses of icons, best first: those made for a phone's home screen, then the manifest's, then large tab icons."""
+    touch, app, tab, manifest = [], [], [], ""
+    for kind, name, a in podcasts.pieces(page):
+        if kind == "open" and name == "link":
+            rel, url = a.get("rel", "").lower().split(), podcasts.web(a.get("href"), base)
+            if not url:
+                continue
+            if "apple-touch-icon" in rel or "apple-touch-icon-precomposed" in rel:
+                touch.append((largest(a.get("sizes")) or 180, url))
+            elif "manifest" in rel:
+                manifest = manifest or url
+            elif "icon" in rel and largest(a.get("sizes")) >= 96:
+                tab.append((largest(a.get("sizes")), url))
+    if manifest:
+        try:
+            where, _, data = podcasts.download(manifest, AS)
+            for i in json.loads(data.decode("utf-8-sig"))["icons"][:40]:
+                size, url = largest(i.get("sizes")), podcasts.web(i.get("src"), where)
+                if url and 96 <= size <= 1024 and "monochrome" not in str(i.get("purpose")):
+                    app.append((size, url))
+        except (podcasts.Problem, ValueError, KeyError, TypeError, AttributeError):
+            pass
+    order = lambda found: [u for _, u in sorted(found, key=lambda f: (f[0] > 512, -f[0]))]
+    return order(touch) + order(app) + order(tab)
+
+
+def icon(url):
+    tried = []
+    try:
+        base, _, data = podcasts.download(url, AS)
+        tried = offered(podcasts.decode(data), base)
+    except podcasts.Problem:
+        base = url
+    for guess in ("/apple-touch-icon.png", "/apple-touch-icon-precomposed.png"):
+        tried.append(podcasts.web(guess, base))
+    for u in list(dict.fromkeys(tried))[:8]:
+        try:
+            data = podcasts.download(u, AS)[2]
+        except podcasts.Problem:
+            continue
+        if width(data):
+            return base64.b64encode(data).decode()
+    return None
+
+
+def main():
+    want = json.load(sys.stdin)
+
+    def one(url):
+        try:
+            return icon(url)
+        except Exception:       # one odd site must not stop the others
+            return None
+    with concurrent.futures.ThreadPoolExecutor(4) as pool:
+        print(json.dumps(dict(zip(want, pool.map(one, want.values())))))
+
+
+if __name__ == "__main__":
+    main()

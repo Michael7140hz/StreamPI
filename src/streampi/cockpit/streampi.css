@@ -78,3 +78,7 @@ dialog .pf-v6-c-form-control { margin-block-start: var(--pf-t--global--spacer--m
 #file-bar { width: 100%; height: 0.5rem; accent-color: var(--pf-t--global--color--brand--default); }
 #file-status { flex: 1; }
 #files-card.drop { outline: 2px dashed var(--pf-t--global--color--brand--default); outline-offset: -4px; }
+
+/* the services in the home menu */
+.app-icon { display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; border-radius: 0.5rem; background: var(--pf-t--global--background--color--secondary--default); object-fit: cover; }
+#menu-apps label { cursor: pointer; }

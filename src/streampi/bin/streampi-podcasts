@@ -392,10 +392,10 @@ def overview():
 
 
 def home_side():
-    """Which top corner the home button covers; the page keeps clear of it."""
+    """Which top corner the house button covers, if it is used; the page keeps clear of it."""
     try:
         with open("/run/streampi/menu.json", encoding="utf-8") as f:
-            side = json.load(f)["button"]
+            side = json.load(f)["open"]
     except (OSError, ValueError, KeyError, TypeError):
         side = ""
     return "home-" + side if side in ("left", "right") else ""

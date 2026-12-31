@@ -279,7 +279,7 @@ def picture(t):
 
 
 def home_side():
-    side = load("/run/streampi/menu.json").get("button")
+    side = load("/run/streampi/menu.json").get("open")
     return "home-" + side if side in ("left", "right") else ""
 
 

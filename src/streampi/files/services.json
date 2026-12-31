@@ -11,6 +11,6 @@
   "apple": {"name": "Apple Music", "url": "https://music.apple.com/", "allow": ["https://apple.com"], "quality": "not lossless in a browser"},
   "music": {"name": "Music", "url": "http://localhost:32503/", "allow": ["http://localhost:32503"], "quality": "your own files, on the SD card or a drive", "player": "music"},
   "podcasts": {"name": "Podcasts", "url": "http://localhost:32502/", "allow": ["http://localhost:32502"], "quality": "DJ mixes and shows from the feeds on the Podcasts tab", "player": "podcasts"},
-  "plexamp": {"name": "Plexamp", "url": "http://localhost:32501/", "allow": ["http://localhost:32501", "http://localhost:32500", "https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "play to this Pi from Plexamp on your phone or computer", "lan": [32400], "player": "caldera", "group": "plex"},
+  "plexamp": {"name": "Plexamp", "url": "http://localhost:32501/", "allow": ["http://localhost:32501", "http://localhost:32500", "https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "play to this Pi from Plexamp on your phone or computer", "lan": [32400], "player": "caldera", "group": "plex", "icon": "https://www.plex.tv/plexamp/"},
   "plex": {"name": "Plex Web", "url": "https://app.plex.tv/desktop/", "allow": ["https://plex.tv", "https://accounts.google.com", "https://appleid.apple.com"], "quality": "your own library; made for large screens", "lan": [32400], "localnet": "https://app.plex.tv", "group": "plex"}
 }
