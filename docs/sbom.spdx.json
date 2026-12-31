@@ -2,8 +2,8 @@
   "spdxVersion": "SPDX-2.3",
   "dataLicense": "CC0-1.0",
   "SPDXID": "SPDXRef-DOCUMENT",
-  "name": "StreamPI-0.6.0",
-  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.6.0-415e36a23ebb",
+  "name": "StreamPI-0.6.1",
+  "documentNamespace": "https://github.com/Michael7140hz/StreamPI/sbom/0.6.1-415e36a23ebb",
   "creationInfo": {
     "created": "2026-12-30T00:00:00Z",
     "creators": [
@@ -26,7 +26,7 @@
     {
       "SPDXID": "SPDXRef-StreamPI",
       "name": "StreamPI",
-      "versionInfo": "0.6.0",
+      "versionInfo": "0.6.1",
       "downloadLocation": "https://github.com/Michael7140hz/StreamPI",
       "filesAnalyzed": false,
       "licenseConcluded": "GPL-3.0-or-later",
@@ -123,6 +123,17 @@
     },
     {
       "SPDXID": "SPDXRef-Pkg-9",
+      "name": "librsvg, Adwaita icons",
+      "versionInfo": "trixie",
+      "downloadLocation": "https://packages.debian.org/trixie/librsvg2-common",
+      "filesAnalyzed": false,
+      "licenseConcluded": "NOASSERTION",
+      "licenseDeclared": "LGPL-2.1-or-later AND (LGPL-3.0-only OR CC-BY-SA-3.0)",
+      "copyrightText": "NOASSERTION",
+      "comment": "Pictures on the keyboard's keys. Only opens its own files; web pages use Chrome's. Debian's tracker lists no open CVE for trixie."
+    },
+    {
+      "SPDXID": "SPDXRef-Pkg-10",
       "name": "wob",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/wob",
@@ -133,7 +144,7 @@
       "comment": "Volume bar."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-10",
+      "SPDXID": "SPDXRef-Pkg-11",
       "name": "playerctl",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/playerctl",
@@ -144,7 +155,7 @@
       "comment": "Play, pause and skip."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-11",
+      "SPDXID": "SPDXRef-Pkg-12",
       "name": "PipeWire (pipewire-alsa, libspa-0.2-bluetooth)",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/pipewire",
@@ -155,7 +166,7 @@
       "comment": "See the CVE review. pipewire-pulse is left out on purpose."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-12",
+      "SPDXID": "SPDXRef-Pkg-13",
       "name": "WirePlumber",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/wireplumber",
@@ -166,7 +177,7 @@
       "comment": "Sound routing."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-13",
+      "SPDXID": "SPDXRef-Pkg-14",
       "name": "RealtimeKit",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/rtkit",
@@ -177,7 +188,7 @@
       "comment": "Audio priority."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-14",
+      "SPDXID": "SPDXRef-Pkg-15",
       "name": "BlueZ package",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/bluez",
@@ -188,7 +199,7 @@
       "comment": "For bluetoothctl and its D-Bus rules. Its own bluetoothd is masked and never runs."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-15",
+      "SPDXID": "SPDXRef-Pkg-16",
       "name": "GLib, D-Bus library",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/libglib2.0-0t64",
@@ -199,7 +210,7 @@
       "comment": "Used by the bundled bluetoothd."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-16",
+      "SPDXID": "SPDXRef-Pkg-17",
       "name": "nftables",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/nftables",
@@ -210,7 +221,7 @@
       "comment": "Firewall."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-17",
+      "SPDXID": "SPDXRef-Pkg-18",
       "name": "curl, gpg, python3, sudo, procps, kbd, rfkill, kmod, alsa-utils, dbus-user-session, dconf, GSettings schemas, GLib tools, Debian keyring, CA certificates",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/",
@@ -221,7 +232,7 @@
       "comment": "Standard Debian packages."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-18",
+      "SPDXID": "SPDXRef-Pkg-19",
       "name": "Noto fonts (core, CJK)",
       "versionInfo": "trixie",
       "downloadLocation": "https://packages.debian.org/trixie/fonts-noto-core",
@@ -232,7 +243,7 @@
       "comment": "Fonts for web pages."
     },
     {
-      "SPDXID": "SPDXRef-Pkg-19",
+      "SPDXID": "SPDXRef-Pkg-20",
       "name": "Caldera Music",
       "versionInfo": "newest stable, 1.2 or later",
       "downloadLocation": "https://caldera.homes/music/headless/",
@@ -340,7 +351,12 @@
       "relatedSpdxElement": "SPDXRef-Pkg-18"
     },
     {
-      "spdxElementId": "SPDXRef-Pkg-19",
+      "spdxElementId": "SPDXRef-StreamPI",
+      "relationshipType": "DEPENDS_ON",
+      "relatedSpdxElement": "SPDXRef-Pkg-19"
+    },
+    {
+      "spdxElementId": "SPDXRef-Pkg-20",
       "relationshipType": "OPTIONAL_COMPONENT_OF",
       "relatedSpdxElement": "SPDXRef-StreamPI"
     }

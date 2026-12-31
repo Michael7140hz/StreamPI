@@ -43,9 +43,10 @@ free=$(df --output=avail -m / | tail -n1)
 
 echo "install: packages (several minutes)"
 apt-get update
+# librsvg2-common lets the on-screen keyboard load the pictures on its keys; without it they say "icon"
 # no pipewire-pulse, which has open flaws: Chrome plays through PipeWire's ALSA device instead
 apt-get install -y --no-install-recommends ca-certificates debian-archive-keyring curl gpg python3 sudo nftables procps labwc wlr-randr \
-    squeekboard playerctl dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin alsa-utils libasound2t64 zlib1g kbd \
+    squeekboard librsvg2-common adwaita-icon-theme playerctl dconf-gsettings-backend gsettings-desktop-schemas libglib2.0-bin alsa-utils libasound2t64 zlib1g kbd \
     pipewire pipewire-bin pipewire-alsa wireplumber libspa-0.2-bluetooth rtkit bluez rfkill kmod dbus-user-session \
     fonts-noto-core fonts-noto-cjk
 apt-get install -y --no-install-recommends wob || echo "install: no wob package; the volume bar on screen won't show"

@@ -1,4 +1,4 @@
-# StreamPI 0.6.0: software bill of materials
+# StreamPI 0.6.1: software bill of materials
 
 Written by `tools/sbom.py`; edit that file, not this one. `sbom.spdx.json` is the same list for tools (SPDX 2.3).
 
@@ -48,6 +48,7 @@ SHA-256 of `bt/bluetoothd`: `415e36a23ebbaa7ea1ded9a45d54f6b44f4df55efc21a247b61
 | [labwc](https://packages.debian.org/trixie/labwc) | trixie | GPL-2.0-only | Compositor. Debian's tracker lists no CVE. |
 | [wlr-randr](https://packages.debian.org/trixie/wlr-randr) | trixie | MIT | Screen rotation and resolution. |
 | [squeekboard](https://packages.debian.org/trixie/squeekboard) | trixie | GPL-3.0-or-later | On-screen keyboard. |
+| [librsvg, Adwaita icons](https://packages.debian.org/trixie/librsvg2-common) | trixie | LGPL-2.1-or-later AND (LGPL-3.0-only OR CC-BY-SA-3.0) | Pictures on the keyboard's keys. Only opens its own files; web pages use Chrome's. Debian's tracker lists no open CVE for trixie. |
 | [wob](https://packages.debian.org/trixie/wob) | trixie | ISC | Volume bar. |
 | [playerctl](https://packages.debian.org/trixie/playerctl) | trixie | LGPL-3.0-or-later | Play, pause and skip. |
 | [PipeWire (pipewire-alsa, libspa-0.2-bluetooth)](https://packages.debian.org/trixie/pipewire) | trixie | MIT | See the CVE review. pipewire-pulse is left out on purpose. |

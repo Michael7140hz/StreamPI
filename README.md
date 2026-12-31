@@ -1,4 +1,4 @@
-# StreamPI 0.6.0
+# StreamPI 0.6.1
 
 Turns a Raspberry Pi with a small touchscreen into a desktop music player for streaming services.
 Switch it on and it opens straight into your music. Everything else, such as Bluetooth, sound

@@ -24,6 +24,7 @@ Run commands on the Pi over SSH. Check output for private details, such as email
 | **Picture shimmers or shifts sideways** | HDMI sound upsets some small panels. Choosing a DAC HAT turns it off. Without one, add `,noaudio` to the end of the `dtoverlay=vc4-kms-v3d` line in `/boot/firmware/config.txt` and restart |
 | Upside down | Screen > Rotation: `90` and `270` are the two portrait directions |
 | Touch lands in the wrong place | Restart the Pi with the screen connected. If it stays, report the screen model |
+| Keys on the on-screen keyboard say "icon" | Update StreamPI (fixed in 0.6.1) |
 | Buttons too small or cut off | Screen > Size of buttons and text |
 | Player keeps closing and reopening | Update StreamPI (fixed in 0.1.0), then restart the Pi |
 

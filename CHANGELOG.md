@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 (2026-12-30)
+
+- Fixed: Shift, Backspace, Enter and the layout key on the on-screen keyboard said "icon" instead of showing
+  their pictures. The installer now adds the package that loads them.
+
 ## 0.6.0 (2026-12-30)
 
 - New: Podcasts, a player of StreamPI's own for the touchscreen. It remembers where you stopped in each episode,

@@ -30,6 +30,7 @@ INSTALLED = [
     ("labwc", "trixie", "GPL-2.0-only", DEB + "labwc", "Compositor. Debian's tracker lists no CVE."),
     ("wlr-randr", "trixie", "MIT", DEB + "wlr-randr", "Screen rotation and resolution."),
     ("squeekboard", "trixie", "GPL-3.0-or-later", DEB + "squeekboard", "On-screen keyboard."),
+    ("librsvg, Adwaita icons", "trixie", "LGPL-2.1-or-later AND (LGPL-3.0-only OR CC-BY-SA-3.0)", DEB + "librsvg2-common", "Pictures on the keyboard's keys. Only opens its own files; web pages use Chrome's. Debian's tracker lists no open CVE for trixie."),
     ("wob", "trixie", "ISC", DEB + "wob", "Volume bar."),
     ("playerctl", "trixie", "LGPL-3.0-or-later", DEB + "playerctl", "Play, pause and skip."),
     ("PipeWire (pipewire-alsa, libspa-0.2-bluetooth)", "trixie", "MIT", DEB + "pipewire", "See the CVE review. pipewire-pulse is left out on purpose."),
